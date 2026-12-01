@@ -1,6 +1,7 @@
 import { Router } from 'express';
 
 import { activityRoutes } from './activities.routes';
+import { adminRoutes } from './admin.routes';
 import { clubRoutes } from './clubs.routes';
 import { childRoutes } from './children.routes';
 import { healthRoutes } from './health.routes';
@@ -15,3 +16,4 @@ apiRoutes.use('/clubs', clubRoutes);
 apiRoutes.use('/activities', activityRoutes);
 apiRoutes.use('/parents', parentRoutes);
 apiRoutes.use('/parents/:parentId/children', childRoutes);
+apiRoutes.use('/admin', adminRoutes);

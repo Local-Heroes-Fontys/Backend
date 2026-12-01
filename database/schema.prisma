@@ -15,9 +15,8 @@ datasource db {
 // Clubs
 // ---------------------------------------------------------------------------
 
-// A club registers itself together with its first representative. The approval status is stored
-// here, but nothing enforces it yet: reviewing clubs (the ERD's `approved_by`, which points to an
-// admin) is a separate feature.
+// A club registers itself together with its first representative and starts as PENDING. An
+// administrator then approves or rejects it; only APPROVED clubs are shown publicly.
 // The description and contact details are optional: a club may choose not to share them in the
 // app. NULL means "not shared"; an empty string is never stored (CHECK constraints in the migration).
 model SportsClub {
@@ -29,10 +28,18 @@ model SportsClub {
   contactPhone   String?        @db.VarChar(20)
   contactEmail   String?        @db.VarChar(254)
   approvalStatus ApprovalStatus @default(PENDING)
+  // The ERD's `approved_by`: the administrator who made the last decision (approved OR rejected),
+  // and when. Both are NULL while the club is PENDING.
+  reviewedById   Int?
+  reviewedAt     DateTime?
 
+  // SetNull: deleting an administrator keeps the club and its status, only "who" is forgotten.
+  reviewedBy      Administrator?       @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
   representatives ClubRepresentative[]
   activities      Activity[]
 
+  // Speeds up the public list (approved only) and the admin review queue.
+  @@index([approvalStatus])
   @@map("sports_clubs")
 }
 
@@ -53,6 +60,26 @@ enum ApprovalStatus {
   PENDING
   APPROVED
   REJECTED
+}
+
+// ---------------------------------------------------------------------------
+// Administrators
+// ---------------------------------------------------------------------------
+
+// Administrators review clubs and activities. There is no public sign-up: an administrator is
+// created with `npm run admin:create` (or the seed, in development).
+model Administrator {
+  id           Int      @id @default(autoincrement())
+  name         String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(254)
+  // Never the plain password: a scrypt hash, see src/services/password.service.ts.
+  passwordHash String   @db.VarChar(255)
+  createdAt    DateTime @default(now())
+
+  reviewedClubs      SportsClub[]
+  reviewedActivities Activity[]
+
+  @@map("administrators")
 }
 
 // ---------------------------------------------------------------------------
@@ -106,30 +133,37 @@ model Sport {
 // Extra rules (minAge <= maxAge, "HH:mm" times, start before end, amount >= 0) are enforced by
 // CHECK constraints in database/migrations/*_add_activity_checks. Prisma can't express them here.
 model Activity {
-  id          Int      @id @default(autoincrement())
-  name        String   @db.VarChar(120)
-  description String   @db.Text
-  sportId     Int
-  clubId      Int
-  minAge      Int      @db.UnsignedTinyInt
-  maxAge      Int      @db.UnsignedTinyInt
-  setting     Setting
+  id             Int            @id @default(autoincrement())
+  name           String         @db.VarChar(120)
+  description    String         @db.Text
+  sportId        Int
+  clubId         Int
+  minAge         Int            @db.UnsignedTinyInt
+  maxAge         Int            @db.UnsignedTinyInt
+  setting        Setting
   // One weekly time slot. Times are stored as "HH:mm" text: zero-padded 24-hour times sort
   // correctly as text, and they avoid the timezone conversions a TIME/DATETIME column brings.
-  weekday     Weekday
-  startTime   String   @db.Char(5)
-  endTime     String   @db.Char(5)
-  location    String   @db.VarChar(200)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  weekday        Weekday
+  startTime      String         @db.Char(5)
+  endTime        String         @db.Char(5)
+  location       String         @db.VarChar(200)
+  // Like a club: new and changed activities are PENDING until an administrator reviews them.
+  // Parents only see APPROVED activities of APPROVED clubs.
+  approvalStatus ApprovalStatus @default(PENDING)
+  reviewedById   Int?
+  reviewedAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   // Restrict: a sport or club that still has activities cannot be deleted by accident.
-  sport     Sport      @relation(fields: [sportId], references: [id], onDelete: Restrict)
-  club      SportsClub @relation(fields: [clubId], references: [id], onDelete: Restrict)
-  costItems CostItem[]
+  sport      Sport          @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  club       SportsClub     @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  reviewedBy Administrator? @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  costItems  CostItem[]
 
   // Speeds up the list filters.
   @@index([minAge, maxAge])
+  @@index([approvalStatus])
   @@map("activities")
 }
 

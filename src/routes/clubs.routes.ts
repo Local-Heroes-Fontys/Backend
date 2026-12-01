@@ -5,7 +5,8 @@ import { requireClubRepresentative } from '../middleware/requireClubRepresentati
 
 export const clubRoutes = Router();
 
-// Reading is public. Registering is public too: it creates the club and its first representative.
+// Reading is public, but only shows APPROVED clubs. Registering is public too: it creates the club
+// (PENDING, until an administrator reviews it) and its first representative.
 clubRoutes.get('/', clubsController.listClubs);
 clubRoutes.get('/:id', clubsController.getClub);
 clubRoutes.post('/', clubsController.registerClub);

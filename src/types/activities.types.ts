@@ -1,4 +1,10 @@
-import type { CostFrequency, CostType, Setting, Weekday } from '../generated/prisma/enums';
+import type {
+  ApprovalStatus,
+  CostFrequency,
+  CostType,
+  Setting,
+  Weekday,
+} from '../generated/prisma/enums';
 
 /**
  * The data the repository needs to save an activity. It is defined here, not taken from the
@@ -59,6 +65,8 @@ export interface ActivityResponse {
   location: string;
   /** Empty list = free activity. There is deliberately no total, see README. */
   costItems: CostItemResponse[];
+  /** New and changed activities are PENDING until an administrator reviews them. */
+  approvalStatus: ApprovalStatus;
   /** ISO 8601 timestamps, e.g. "2026-11-15T10:18:25.000Z". */
   createdAt: string;
   updatedAt: string;

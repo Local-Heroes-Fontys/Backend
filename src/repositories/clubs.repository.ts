@@ -1,11 +1,22 @@
 import { prisma } from '../db/prisma';
+import { Prisma } from '../generated/prisma/client';
+import type { ApprovalStatus } from '../generated/prisma/enums';
 import type { ClubData, NewRepresentativeData } from '../types/clubs.types';
 
-export async function findClubs({ skip, take }: { skip: number; take: number }) {
+interface ClubFilters {
+  /** Leave out to get clubs with any status (only for administrators). */
+  approvalStatus?: ApprovalStatus;
+  skip: number;
+  take: number;
+}
+
+export async function findClubs({ approvalStatus, skip, take }: ClubFilters) {
+  // Prisma ignores `undefined` values, so no status means "every status".
+  const where: Prisma.SportsClubWhereInput = { approvalStatus };
   // $transaction with an array runs both queries on the same snapshot, so `total` matches the page.
   const [clubs, total] = await prisma.$transaction([
-    prisma.sportsClub.findMany({ orderBy: { id: 'asc' }, skip, take }),
-    prisma.sportsClub.count(),
+    prisma.sportsClub.findMany({ where, orderBy: { id: 'asc' }, skip, take }),
+    prisma.sportsClub.count({ where }),
   ]);
   return { clubs, total };
 }
@@ -26,7 +37,29 @@ export function createClubWithRepresentative(
   });
 }
 
-// Only the details from ClubData are written: the approval status can't be changed this way.
+// Only the details from ClubData are written, so a club can't approve itself. Changed details have
+// not been reviewed yet, so the club goes back to PENDING (this also lets a rejected club try again).
 export function updateClub(id: number, data: ClubData) {
-  return prisma.sportsClub.update({ where: { id }, data });
+  return prisma.sportsClub.update({
+    where: { id },
+    data: { ...data, approvalStatus: 'PENDING', reviewedById: null, reviewedAt: null },
+  });
+}
+
+/** Records an administrator's decision. Returns null when the club doesn't exist. */
+export async function reviewClub(
+  id: number,
+  approvalStatus: Exclude<ApprovalStatus, 'PENDING'>,
+  administratorId: number,
+) {
+  try {
+    return await prisma.sportsClub.update({
+      where: { id },
+      data: { approvalStatus, reviewedById: administratorId, reviewedAt: new Date() },
+    });
+  } catch (err) {
+    // P2025 is Prisma's error code for "the record to update was not found".
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025') return null;
+    throw err;
+  }
 }

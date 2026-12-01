@@ -173,6 +173,7 @@ Response `201`. This is also the shape of every activity in the other responses:
     { "id": 2, "type": "MEMBERSHIP", "amount": "32.50", "frequency": "MONTHLY" },
     { "id": 3, "type": "EQUIPMENT", "amount": "12.95", "frequency": "YEARLY" }
   ],
+  "approvalStatus": "APPROVED",
   "createdAt": "2026-11-15T10:30:00.000Z",
   "updatedAt": "2026-11-15T10:30:00.000Z"
 }
@@ -249,8 +250,10 @@ Two kinds of tests:
   token or the request. The login feature should use `createRepresentativeToken()` from
   `src/services/auth.service.ts` after checking the password. Until then, use `npm run token:dev`
   (it refuses to run in production).
-- **Clubs and representatives** are described in [clubs.md](clubs.md). Clubs have an approval
-  status, but nothing enforces it yet: activities of not-yet-approved clubs are visible for now.
+- **Clubs and representatives** are described in [clubs.md](clubs.md).
+- **Reviewing.** New and changed activities are `PENDING`. The public endpoints only show
+  activities that are `APPROVED` and whose club is `APPROVED` too; anything else is a `404`.
+  Administrators approve or reject them, see [admin.md](admin.md).
 - **Free activity** = an empty `costItems` list.
 - **One weekly time slot** per activity, within one day (`startTime` before `endTime`).
 - **API messages are in English**, like the existing errors. The frontend shows Dutch text to users.

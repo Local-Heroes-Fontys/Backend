@@ -5,7 +5,8 @@ import { requireClubRepresentative } from '../middleware/requireClubRepresentati
 
 export const activityRoutes = Router();
 
-// Reading is public, so parents can browse without an account.
+// Reading is public, so parents can browse without an account. Only approved activities of
+// approved clubs are shown; administrators review the rest under /api/admin.
 activityRoutes.get('/', activitiesController.listActivities);
 activityRoutes.get('/:id', activitiesController.getActivity);
 

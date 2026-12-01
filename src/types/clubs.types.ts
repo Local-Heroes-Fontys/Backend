@@ -30,7 +30,7 @@ export interface ClubResponse {
   contactName: string | null;
   contactPhone: string | null;
   contactEmail: string | null;
-  /** New clubs are PENDING. Reviewing clubs is a separate feature. */
+  /** New and changed clubs are PENDING until an administrator reviews them. */
   approvalStatus: ApprovalStatus;
 }
 

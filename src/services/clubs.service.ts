@@ -3,9 +3,10 @@ import { Prisma } from '../generated/prisma/client';
 import type { SportsClub } from '../generated/prisma/client';
 import * as clubRepresentativesRepository from '../repositories/clubRepresentatives.repository';
 import * as clubsRepository from '../repositories/clubs.repository';
-import type { AuthenticatedRepresentative } from '../types/auth.types';
+import type { AuthenticatedAdministrator, AuthenticatedRepresentative } from '../types/auth.types';
 import type { ClubResponse, RegisterClubResponse } from '../types/clubs.types';
 import type { PaginatedResponse } from '../types/common.types';
+import type { AdminListClubsQuery, ReviewInput } from '../validators/admin.validator';
 import type { ClubInput, ListClubsQuery, RegisterClubInput } from '../validators/clubs.validator';
 import * as passwordService from './password.service';
 
@@ -39,21 +40,29 @@ export async function registerClub(input: RegisterClubInput): Promise<RegisterCl
   }
 }
 
-// NOTE: all clubs are listed, whatever their approval status, just like their activities. Hiding
-// clubs that are not approved belongs to the club review feature.
-export async function listClubs(query: ListClubsQuery): Promise<PaginatedResponse<ClubResponse>> {
-  const { page, pageSize } = query;
-  const { clubs, total } = await clubsRepository.findClubs({
-    skip: (page - 1) * pageSize,
-    take: pageSize,
-  });
-  return {
-    data: clubs.map(toClubResponse),
-    pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
-  };
+/** The public list: only APPROVED clubs. */
+export function listClubs(query: ListClubsQuery): Promise<PaginatedResponse<ClubResponse>> {
+  return findClubsPage({ ...query, approvalStatus: 'APPROVED' });
 }
 
+/** The public details. A club that is not approved (yet) is a 404, as if it doesn't exist. */
 export async function getClub(id: number): Promise<ClubResponse> {
+  const club = await clubsRepository.findClubById(id);
+  if (!club || club.approvalStatus !== 'APPROVED') {
+    throw new AppError(404, 'Club not found');
+  }
+  return toClubResponse(club);
+}
+
+/** For administrators: clubs with any status, or only the given one (e.g. the PENDING queue). */
+export function listClubsForAdmin(
+  query: AdminListClubsQuery,
+): Promise<PaginatedResponse<ClubResponse>> {
+  return findClubsPage(query);
+}
+
+/** For administrators: any club, whatever its status. */
+export async function getClubForAdmin(id: number): Promise<ClubResponse> {
   const club = await clubsRepository.findClubById(id);
   if (!club) {
     throw new AppError(404, 'Club not found');
@@ -61,7 +70,23 @@ export async function getClub(id: number): Promise<ClubResponse> {
   return toClubResponse(club);
 }
 
-/** Replaces the club details. Only a representative of the club itself may do this. */
+/** Approves or rejects a club. An administrator may also change an earlier decision. */
+export async function reviewClub(
+  id: number,
+  { approvalStatus }: ReviewInput,
+  administrator: AuthenticatedAdministrator,
+): Promise<ClubResponse> {
+  const club = await clubsRepository.reviewClub(id, approvalStatus, administrator.id);
+  if (!club) {
+    throw new AppError(404, 'Club not found');
+  }
+  return toClubResponse(club);
+}
+
+/**
+ * Replaces the club details. Only a representative of the club itself may do this. The club goes
+ * back to PENDING: an administrator has to review the new details.
+ */
 export async function updateClub(
   id: number,
   input: ClubInput,
@@ -75,6 +100,22 @@ export async function updateClub(
       : new AppError(404, 'Club not found');
   }
   return toClubResponse(await clubsRepository.updateClub(id, input));
+}
+
+async function findClubsPage({
+  page,
+  pageSize,
+  approvalStatus,
+}: AdminListClubsQuery): Promise<PaginatedResponse<ClubResponse>> {
+  const { clubs, total } = await clubsRepository.findClubs({
+    approvalStatus,
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+  });
+  return {
+    data: clubs.map(toClubResponse),
+    pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+  };
 }
 
 /** Turns the database record into the API response (DTO). */

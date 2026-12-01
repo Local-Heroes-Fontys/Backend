@@ -38,10 +38,22 @@ async function seedDemoClub() {
   });
 }
 
+// A demo administrator, so you can try the review endpoints locally (see `npm run token:dev`).
+// Never created in production: use `npm run admin:create` there, with a real password.
+async function seedDemoAdministrator() {
+  const email = 'beheerder@localheroes.nl';
+  if (await prisma.administrator.findUnique({ where: { email } })) return;
+
+  await prisma.administrator.create({
+    data: { name: 'Demo Beheerder', email, passwordHash: await hashPassword('demo-wachtwoord') },
+  });
+}
+
 async function main() {
   await seedSports();
   if (process.env.NODE_ENV !== 'production') {
     await seedDemoClub();
+    await seedDemoAdministrator();
   }
   console.log('Seed finished');
 }
