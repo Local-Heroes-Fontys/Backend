@@ -4,6 +4,7 @@ import type {
   LocationType,
   Weekday,
 } from '../generated/prisma/enums';
+import type { PaginatedResponse } from './common.types';
 
 /**
  * The data the repository needs to save an activity. It is defined here, not taken from the
@@ -76,7 +77,21 @@ export interface ActivityResponse {
   costItems: CostItemResponse[];
   /** New and changed activities are PENDING until an administrator reviews them. */
   approvalStatus: ApprovalStatus;
+  /**
+   * The administrator's note to the club: always set with NEEDS_CHANGES, sometimes with REJECTED,
+   * otherwise null (so parents, who only see APPROVED activities, never see one).
+   */
+  reviewNote: string | null;
   /** ISO 8601 timestamps, e.g. "2026-11-15T10:18:25.000Z". */
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * GET /api/activities. Without a login `preview` is true and `data` holds only the first
+ * PREVIEW_SIZE activities; `pagination.total` still counts all matches, so the frontend can show
+ * the rest blurred with "Sign up to see more".
+ */
+export interface ActivityListResponse extends PaginatedResponse<ActivityResponse> {
+  preview: boolean;
 }

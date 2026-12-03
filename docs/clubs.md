@@ -115,5 +115,5 @@ club can see what is still waiting for review or was rejected. Same shape as `GE
 
 ## Not part of this feature
 
-- **A reason for rejecting** a club or activity, so the club knows what to change.
+- **A reason for rejecting a club** (activities have a `reviewNote`, see [admin.md](admin.md)).
 - **Removing a representative** or a club through the API.

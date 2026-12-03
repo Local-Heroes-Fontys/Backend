@@ -2,20 +2,29 @@ import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
 import type { InterestStatus } from '../generated/prisma/enums';
 import { activityInclude, visibleToParentsWhere } from './activities.repository';
+import { childInclude } from './children.repository';
 
 // What the parent sees: the full activity, so the service can build the same activity response as
 // GET /activities.
 const parentInterestInclude = {
   activity: { include: activityInclude },
-  child: true,
+  child: { include: childInclude },
 } satisfies Prisma.InterestInclude;
 
 // What the club sees: only what it needs to get in touch. `select` keeps the password hash and the
 // parent's other data out of the query result altogether.
 const clubInterestInclude = {
   activity: { select: { id: true, name: true } },
-  parent: { select: { email: true } },
-  child: { select: { name: true, birthYear: true } },
+  parent: { select: { email: true, name: true, phone: true } },
+  // The month is read to work out the age; only the age leaves the server, not the month.
+  child: {
+    select: {
+      name: true,
+      birthYear: true,
+      birthMonth: true,
+      favouriteSports: { select: { sport: { select: { name: true } } } },
+    },
+  },
 } satisfies Prisma.InterestInclude;
 
 export type ParentInterestRecord = Prisma.InterestGetPayload<{

@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 
+import { getOptionalAccount } from '../middleware/requireAccount';
 import { getClubRepresentative } from '../middleware/requireClubRepresentative';
 import * as activitiesService from '../services/activities.service';
 import {
@@ -13,7 +14,7 @@ import {
 
 export async function listActivities(req: Request, res: Response) {
   const query = listActivitiesQuerySchema.parse(req.query);
-  res.json(await activitiesService.listActivities(query));
+  res.json(await activitiesService.listActivities(query, getOptionalAccount(req)));
 }
 
 export async function getActivity(req: Request, res: Response) {

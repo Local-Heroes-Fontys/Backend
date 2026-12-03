@@ -90,19 +90,21 @@ club chose not to share them.
 
 ## Endpoints
 
-Reading is public. Writing needs `Authorization: Bearer <token>` of a club representative.
+Visitors without an account see a **preview** of the list (BPMN v3: the first two activities, the
+rest blurred). The full list and the details need a login of any role; writing needs
+`Authorization: Bearer <token>` of a club representative.
 
-| Method | URL                   | Who                                   | Success |
-| ------ | --------------------- | ------------------------------------- | ------- |
-| GET    | `/api/sports`         | everyone                              | 200     |
-| GET    | `/api/activities`     | everyone                              | 200     |
-| GET    | `/api/activities/:id` | everyone                              | 200     |
-| POST   | `/api/activities`     | club representative                   | 201     |
-| PUT    | `/api/activities/:id` | representative of the activity's club | 200     |
-| DELETE | `/api/activities/:id` | representative of the activity's club | 204     |
+| Method | URL                   | Who                                     | Success |
+| ------ | --------------------- | --------------------------------------- | ------- |
+| GET    | `/api/sports`         | everyone                                | 200     |
+| GET    | `/api/activities`     | everyone (visitors: preview of 2 items) | 200     |
+| GET    | `/api/activities/:id` | any logged-in account                   | 200     |
+| POST   | `/api/activities`     | club representative                     | 201     |
+| PUT    | `/api/activities/:id` | representative of the activity's club   | 200     |
+| DELETE | `/api/activities/:id` | representative of the activity's club   | 204     |
 
 Other status codes: `400` invalid input or unknown sport, `401` no or invalid token, `403` activity
-of another club, `404` activity not found.
+of another club or a blocked account, `404` activity (or child, with `childId`) not found.
 
 To try the protected endpoints locally, log in as the demo representative (see
 [auth.md](auth.md)), or print a token for it:
@@ -186,6 +188,7 @@ Response `201`. This is also the shape of every activity in the other responses:
     { "id": 3, "type": "Zwemkleding", "amount": "12.95", "frequency": "YEARLY" }
   ],
   "approvalStatus": "APPROVED",
+  "reviewNote": null,
   "createdAt": "2026-11-15T10:30:00.000Z",
   "updatedAt": "2026-11-15T10:30:00.000Z"
 }
@@ -202,6 +205,7 @@ Optional query parameters:
 | `sportId`  | Only activities of this sport                                     | –       |
 | `clubId`   | Only activities of this club                                      | –       |
 | `age`      | Only activities where `minAge <= age <= maxAge`. Nothing is saved | –       |
+| `childId`  | Parent only: the age and favourite sports of this own child       | –       |
 | `page`     | Page number, starting at 1                                        | 1       |
 | `pageSize` | Items per page, at most 50                                        | 20      |
 
@@ -210,12 +214,27 @@ Optional query parameters:
 ```json
 {
   "data": [{ "id": 1, "name": "Zwemles A-diploma", "...": "same shape as above" }],
-  "pagination": { "page": 1, "pageSize": 20, "total": 1, "totalPages": 1 }
+  "pagination": { "page": 1, "pageSize": 20, "total": 1, "totalPages": 1 },
+  "preview": false
 }
 ```
 
+**Visitors (no token): a preview.** The filters work, but `page` and `pageSize` are ignored: the
+response always holds the first 2 matching activities (`PREVIEW_SIZE` in `activities.service.ts`),
+with `"preview": true` and `pagination: { "page": 1, "pageSize": 2, "total": <all matches> }`. The
+frontend shows the rest as blurred cards with "Sign up to see more". The other activities never
+leave the server, so the blur hides something for real. A token that is sent must be valid: an
+expired or broken one is a `401`, not a silent preview.
+
+**For one child: `childId`.** With a parent token, `?childId=3` filters on that child's age (worked
+out from the birth year and month) and on their favourite sports (any of them). A child without
+favourites sees every sport. A `sportId` in the same request wins over the favourites, so a parent
+can still look at another sport. `childId` can't be combined with `age` (`400`). Another parent's
+child is a `404`; without a parent token it is a `401`.
+
 ### GET /api/activities/:id
 
+Needs a login (any role): a visitor is asked to sign up first, so this is a `401` without a token.
 Returns one activity in the shape above, or `404 { "error": { "message": "Activity not found" } }`.
 
 ### PUT /api/activities/:id
@@ -266,11 +285,14 @@ Two kinds of tests:
   and their club from the database. The club is never taken from the token or the request. A
   representative with a temporary password gets `403` until it is changed.
 - **The club's own view.** `GET /api/me/club/activities` lists all of the club's activities, also
-  `PENDING` and `REJECTED` ones, which the public endpoints hide.
+  `PENDING`, `NEEDS_CHANGES` and `REJECTED` ones, which the public endpoints hide.
 - **Clubs and representatives** are described in [clubs.md](clubs.md).
 - **Reviewing.** New and changed activities are `PENDING`. The public endpoints only show
   activities that are `APPROVED` and whose club is `APPROVED` too; anything else is a `404`.
-  Administrators approve or reject them, see [admin.md](admin.md).
+  Administrators approve, reject or send them back with a note (`NEEDS_CHANGES`), see
+  [admin.md](admin.md). `reviewNote` in the response is that note (`null` otherwise); the club
+  sees it in `GET /api/me/club/activities`. Editing the activity sends it back to `PENDING` and
+  clears the note.
 - **Free activity** = an empty `costItems` list.
 - **One or more weekly time slots** per activity, each within one day (`startTime` before `endTime`).
   No dates, holidays or exceptions yet.

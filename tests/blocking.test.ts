@@ -39,6 +39,7 @@ function block(type: 'parents' | 'clubs', id: number, blocked = true, token = ad
 beforeEach(async () => {
   await prisma.interest.deleteMany();
   await prisma.savedActivity.deleteMany();
+  await prisma.childFavouriteSport.deleteMany();
   await prisma.child.deleteMany();
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
@@ -225,8 +226,8 @@ describe('blocking a club', () => {
 
     expect((await request(app).get('/api/clubs')).body.data).toEqual([]);
     expect((await request(app).get(`/api/clubs/${clubId}`)).status).toBe(404);
-    expect((await request(app).get('/api/activities')).body.data).toEqual([]);
-    expect((await request(app).get(`/api/activities/${activityId}`)).status).toBe(404);
+    expect((await as(parentToken).get('/api/activities')).body.data).toEqual([]);
+    expect((await as(parentToken).get(`/api/activities/${activityId}`)).status).toBe(404);
   });
 
   it("hides its activities from parents' saved activities and refuses new interests", async () => {
@@ -255,7 +256,7 @@ describe('blocking a club', () => {
 
     await block('clubs', clubId, false);
 
-    expect((await request(app).get(`/api/activities/${activityId}`)).status).toBe(200);
+    expect((await as(parentToken).get(`/api/activities/${activityId}`)).status).toBe(200);
     expect((await as(repToken).get('/api/me/club')).status).toBe(200);
   });
 

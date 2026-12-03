@@ -81,7 +81,7 @@ export async function setClubBlocked(id: number, blocked: boolean) {
 /** Records an administrator's decision. Returns null when the club doesn't exist. */
 export async function reviewClub(
   id: number,
-  approvalStatus: Exclude<ApprovalStatus, 'PENDING'>,
+  approvalStatus: Extract<ApprovalStatus, 'APPROVED' | 'REJECTED'>,
   administratorId: number,
 ) {
   try {

@@ -14,6 +14,7 @@ import type {
   ListClubInterestsQuery,
 } from '../validators/interests.validator';
 import { isVisibleToParents, toActivityResponse } from './activities.service';
+import { childAge, toChildResponse } from './children.service';
 
 // A parent shows interest in an activity; the club of that activity sees it and follows up.
 // The parent and the club always come from the token, never from the request.
@@ -109,7 +110,7 @@ function toParentInterestResponse(interest: ParentInterestRecord): ParentInteres
     status: interest.status,
     createdAt: interest.createdAt.toISOString(),
     activity: toActivityResponse(interest.activity),
-    child: child && { id: child.id, name: child.name, birthYear: child.birthYear },
+    child: child && toChildResponse(child),
   };
 }
 
@@ -120,7 +121,16 @@ function toClubInterestResponse(interest: ClubInterestRecord): ClubInterestRespo
     status: interest.status,
     createdAt: interest.createdAt.toISOString(),
     activity: { id: interest.activity.id, name: interest.activity.name },
-    parent: { email: interest.parent.email },
-    child: child && { name: child.name, birthYear: child.birthYear },
+    parent: {
+      email: interest.parent.email,
+      name: interest.parent.name,
+      phone: interest.parent.phone,
+    },
+    child: child && {
+      name: child.name,
+      birthYear: child.birthYear,
+      age: childAge(child),
+      favouriteSports: child.favouriteSports.map(({ sport }) => sport.name).sort(),
+    },
   };
 }

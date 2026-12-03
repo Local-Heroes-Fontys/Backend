@@ -48,7 +48,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"een-goed-wachtwoord\"\n}",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"een-goed-wachtwoord\",\n  \"name\": \"Robin de Vries\",\n  \"phone\": \"06 1234 5678\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

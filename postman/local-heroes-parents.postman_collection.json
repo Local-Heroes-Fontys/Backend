@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Local Heroes – Parents",
-    "description": "A parent signs up and manages their children and saved activities under /api/me (see docs/parents-and-children.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Fill in `activityId` with an APPROVED activity (activities collection, then approve it as administrator).\n\nRun from top to bottom: \"Sign up\" saves `parentToken`, \"Add child\" saves `childId`.",
+    "description": "A parent signs up and manages their profile, children and saved activities under /api/me, and does the Jeugdfonds questionnaire (see docs/parents-and-children.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Fill in `activityId` with an APPROVED activity (activities collection, then approve it as administrator) and `sportId` with a sport id from GET /api/sports.\n\nRun from top to bottom: \"Sign up\" saves `parentToken`, \"Add child\" saves `childId`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -48,7 +48,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"een-goed-wachtwoord\"\n}",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"een-goed-wachtwoord\",\n  \"name\": \"Robin de Vries\",\n  \"phone\": \"06 1234 5678\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -66,7 +66,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                  "pm.collectionVariables.set('childId', pm.response.json().id);"
+                  "pm.collectionVariables.set('childId', pm.response.json().id);",
+                  "pm.test('Has an age', () => pm.expect(pm.response.json().age).to.be.a('number'));"
                 ]
               }
             }
@@ -96,7 +97,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Sam\",\n  \"birthYear\": 2017\n}",
+              "raw": "{\n  \"name\": \"Sam\",\n  \"birthYear\": 2017,\n  \"birthMonth\": 3,\n  \"favouriteSportIds\": [\n    {{sportId}}\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -106,7 +107,7 @@
           }
         },
         {
-          "name": "Add child without a name",
+          "name": "Add child without a name or favourite sports",
           "event": [
             {
               "listen": "test",
@@ -141,7 +142,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"birthYear\": 2019\n}",
+              "raw": "{\n  \"birthYear\": 2019,\n  \"birthMonth\": 11\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -213,7 +214,7 @@
           }
         },
         {
-          "name": "Update child",
+          "name": "Update child (replaces the favourite sports)",
           "event": [
             {
               "listen": "test",
@@ -248,12 +249,381 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Alex\",\n  \"birthYear\": 2017\n}",
+              "raw": "{\n  \"name\": \"Alex\",\n  \"birthYear\": 2017,\n  \"birthMonth\": 3,\n  \"favouriteSportIds\": [\n    {{sportId}}\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
+            }
+          }
+        },
+        {
+          "name": "Activities for this child (age + favourite sports)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Not a preview', () => pm.expect(pm.response.json().preview).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/activities?childId={{childId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["activities"],
+              "query": [
+                {
+                  "key": "childId",
+                  "value": "{{childId}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Profile (contact details for clubs)",
+      "item": [
+        {
+          "name": "Get my profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "profile"]
+            }
+          }
+        },
+        {
+          "name": "Update my profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "profile"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Robin de Vries\",\n  \"phone\": \"040 123 4567\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Both fields are optional; a field you leave out is cleared. The club sees them when you show interest."
+          }
+        },
+        {
+          "name": "Update with an invalid phone number (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "profile"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"bel mij\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Jeugdfonds questionnaire",
+      "item": [
+        {
+          "name": "Get the questions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
+            }
+          }
+        },
+        {
+          "name": "Submit answers (eligible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Eligible', () => pm.expect(pm.response.json().eligible).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": {\n    \"livesInEindhoven\": true,\n    \"childAgeInRange\": true,\n    \"lowIncome\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The questions are placeholders until the real Jeugdfonds criteria are known. Nothing is stored."
+          }
+        },
+        {
+          "name": "Submit answers (not eligible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Not eligible', () => pm.expect(pm.response.json().eligible).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": {\n    \"livesInEindhoven\": true,\n    \"childAgeInRange\": true,\n    \"lowIncome\": false\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Submit without answering everything (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": {\n    \"livesInEindhoven\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Questions without a token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
             }
           }
         }
@@ -483,7 +853,52 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"birthYear\": 1990\n}",
+              "raw": "{\n  \"birthYear\": 1990,\n  \"birthMonth\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Add child without a birth month (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/children",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"birthYear\": 2017\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -585,6 +1000,10 @@
     },
     {
       "key": "activityId",
+      "value": "1"
+    },
+    {
+      "key": "sportId",
       "value": "1"
     }
   ]

@@ -68,6 +68,9 @@ enum ApprovalStatus {
   PENDING
   APPROVED
   REJECTED
+  // Only for activities: the administrator wrote what the club must change (`reviewNote`). The
+  // club edits the activity, which sends it back to PENDING.
+  NEEDS_CHANGES
 }
 
 // ---------------------------------------------------------------------------
@@ -99,6 +102,10 @@ model Parent {
   email        String    @unique @db.VarChar(254)
   // Never the plain password: a scrypt hash, see src/services/password.service.ts.
   passwordHash String    @db.VarChar(255)
+  // Optional contact details, so the club can call the parent after "Show interest" (BPMN v3).
+  // NULL = not shared; the club then only has the email address.
+  name         String?   @db.VarChar(100)
+  phone        String?   @db.VarChar(20)
   createdAt    DateTime  @default(now())
   // The default fills in the parents that existed before this column was added.
   updatedAt    DateTime  @default(now()) @updatedAt
@@ -113,22 +120,41 @@ model Parent {
 }
 
 model Child {
-  id        Int      @id @default(autoincrement())
-  parentId  Int
+  id         Int      @id @default(autoincrement())
+  parentId   Int
   // Optional: a parent does not have to share the child's name. NULL means "not shared".
-  name      String?  @db.VarChar(100)
-  // Only the year, not the date of birth: we store as little as possible about children.
-  birthYear Int      @db.Year
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  name       String?  @db.VarChar(100)
+  // The year and month, never the day: enough to work out the age for the activity filter, while
+  // storing as little as possible about children (BPMN v3, Dec 2026).
+  birthYear  Int      @db.Year
+  // 1-12. NULL only for children added before the month was asked; the API requires it.
+  birthMonth Int?     @db.UnsignedTinyInt
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   // Cascade: deleting a parent deletes their children, so no data about a child is left behind.
   parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   savedActivities SavedActivity[]
   interests       Interest[]
+  favouriteSports ChildFavouriteSport[]
 
   @@map("children")
+}
+
+// The sports a child likes, used to filter the activity list for that child. Optional: a child
+// without favourites sees every sport.
+model ChildFavouriteSport {
+  childId Int
+  sportId Int
+
+  // Cascade both ways: it is only a preference, it should never stop a child or sport being deleted.
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+  sport Sport @relation(fields: [sportId], references: [id], onDelete: Cascade)
+
+  @@id([childId, sportId])
+  @@index([sportId])
+  @@map("child_favourite_sports")
 }
 
 // EN: An activity a parent saved for one of their children. The pair (child, activity) is the
@@ -197,7 +223,8 @@ model Sport {
   // Dutch name shown to parents, e.g. "Voetbal". Unique so the seed can upsert by name.
   name String @unique @db.VarChar(100)
 
-  activities Activity[]
+  activities  Activity[]
+  favouriteOf ChildFavouriteSport[]
 
   @@map("sports")
 }
@@ -220,6 +247,9 @@ model Activity {
   approvalStatus ApprovalStatus @default(PENDING)
   reviewedById   Int?
   reviewedAt     DateTime?
+  // The administrator's note to the club: required with NEEDS_CHANGES, optional with REJECTED,
+  // NULL otherwise (CHECK constraints in *_add_review_note). Cleared when the club edits again.
+  reviewNote     String?        @db.VarChar(1000)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 

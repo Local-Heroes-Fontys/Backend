@@ -23,6 +23,15 @@ export const passwordSchema = z
   .max(128)
   .refine((password) => password.trim().length > 0, 'Password cannot be only spaces');
 
+/**
+ * Digits, spaces, dashes and brackets, optionally starting with "+". At most 20 characters, e.g.
+ * "040 123 4567" or "+31 (0)40-1234567". Used for club and parent phone numbers.
+ */
+export const phoneSchema = z
+  .string()
+  .trim()
+  .regex(/^\+?[0-9][0-9 ()-]{5,18}$/, 'Use a phone number like 040 123 4567');
+
 /** Trimmed and lowercased first, so "Info@Club.nl" and "info@club.nl" are the same address. */
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254));
 

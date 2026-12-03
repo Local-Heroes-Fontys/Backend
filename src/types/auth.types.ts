@@ -24,7 +24,7 @@ export interface AuthenticatedAdministrator {
 
 /** The logged-in account as sent to the client. Never contains a password hash. */
 export type AccountResponse =
-  | { role: 'parent'; id: number; email: string }
+  | { role: 'parent'; id: number; email: string; name: string | null; phone: string | null }
   | {
       role: 'club_representative';
       id: number;

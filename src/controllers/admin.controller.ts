@@ -6,6 +6,7 @@ import * as clubsService from '../services/clubs.service';
 import * as fundsService from '../services/funds.service';
 import * as parentsService from '../services/parents.service';
 import {
+  activityReviewBodySchema,
   adminIdParamsSchema,
   adminListActivitiesQuerySchema,
   adminListClubsQuerySchema,
@@ -57,7 +58,7 @@ export async function getActivity(req: Request, res: Response) {
 
 export async function reviewActivity(req: Request, res: Response) {
   const { id } = adminIdParamsSchema.parse(req.params);
-  const input = reviewBodySchema.parse(req.body);
+  const input = activityReviewBodySchema.parse(req.body);
   res.json(await activitiesService.reviewActivity(id, input, getAdministrator(req)));
 }
 

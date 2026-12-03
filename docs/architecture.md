@@ -95,20 +95,21 @@ Fund                                                (stands alone)
 The source of truth is the ERD agreed with the stakeholder (December 2026). Where the schema
 differs from it on purpose, the reason is in the table below or in the feature doc.
 
-| Table                  | Key points                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------- |
-| `sports`               | Fixed list from the seed, Dutch names, unique name                                          |
-| `sports_clubs`         | `approvalStatus` (created APPROVED), `reviewedBy`, `blockedAt`; optional contact fields     |
-| `club_representatives` | Unique email, scrypt `passwordHash`, `mustChangePassword`; created by an administrator      |
-| `administrators`       | Unique email, scrypt `passwordHash`; created by script, no sign-up                          |
-| `activities`           | `locationType`, approval status, `reviewedBy`; CHECK constraints; sport/club `Restrict`     |
-| `activity_schedules`   | 1+ weekly slots (`dayOfWeek`, `"HH:mm"` times, not `TIME`); cascade with the activity       |
-| `cost_items`           | `DECIMAL(8,2)` amount, free-text type, ONE_TIME/MONTHLY/YEARLY; cascade with the activity   |
-| `parents`              | Unique email, scrypt `passwordHash`, `blockedAt`                                            |
-| `children`             | `birthYear` (`YEAR`), optional `name`; cascade with the parent                              |
-| `saved_activities`     | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity |
-| `interests`            | Parent + activity + optional child, `status`; unique per trio; cascade with all three       |
-| `funds`                | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed     |
+| Table                    | Key points                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| `sports`                 | Fixed list from the seed, Dutch names, unique name                                          |
+| `sports_clubs`           | `approvalStatus` (created APPROVED), `reviewedBy`, `blockedAt`; optional contact fields     |
+| `club_representatives`   | Unique email, scrypt `passwordHash`, `mustChangePassword`; created by an administrator      |
+| `administrators`         | Unique email, scrypt `passwordHash`; created by script, no sign-up                          |
+| `activities`             | `locationType`, approval status, `reviewedBy`, `reviewNote`; CHECKs; sport/club `Restrict`  |
+| `activity_schedules`     | 1+ weekly slots (`dayOfWeek`, `"HH:mm"` times, not `TIME`); cascade with the activity       |
+| `cost_items`             | `DECIMAL(8,2)` amount, free-text type, ONE_TIME/MONTHLY/YEARLY; cascade with the activity   |
+| `parents`                | Unique email, scrypt `passwordHash`, optional `name`/`phone`, `blockedAt`                   |
+| `children`               | `birthYear` (`YEAR`) + `birthMonth`, optional `name`; cascade with the parent               |
+| `child_favourite_sports` | Primary key `(childId, sportId)`; cascade with the child and the sport                      |
+| `saved_activities`       | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity |
+| `interests`              | Parent + activity + optional child, `status`; unique per trio; cascade with all three       |
+| `funds`                  | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed     |
 
 Delete rules, chosen on purpose:
 
@@ -131,7 +132,9 @@ links start with `http(s)://`) are hand-written in migrations because Prisma's s
 | Money as `DECIMAL` / JSON string                     | Floats can't store most decimals exactly                                                          |
 | Times as `"HH:mm"` text (ERD says `TIME`)            | Sorts correctly as text, no timezone conversions; Prisma maps `TIME` to a 1970 `Date`             |
 | Someone else's interest is a `404`, also for clubs   | An interest is private family data, like a child: don't reveal that it exists                     |
-| Child: birth year only, optional name                | Store as little as possible about children (privacy)                                              |
+| Child: birth year + month, never the day             | BPMN v3 needs the age for the filter; the day adds nothing, so it is not stored (privacy)         |
+| Visitors get only 2 activities from the API          | A blurred list in the frontend must really hide the rest, so the server leaves it out             |
+| Jeugdfonds answers are never stored                  | They describe a family's income; only the result on screen is needed                              |
 | Club looked up from DB on every request              | A changed membership takes effect immediately and can't be faked in the token                     |
 | scrypt from Node's `crypto`                          | No extra dependency; settings stored in each hash so they can be raised later                     |
 | Real test database instead of mocks for API tests    | What we need to prove (constraints, cascades, filters, races) happens in MySQL                    |

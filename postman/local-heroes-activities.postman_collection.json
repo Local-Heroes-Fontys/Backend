@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Local Heroes – Activities",
-    "description": "Requests for the Activity feature (see docs/activities.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Log in with `POST /api/auth/club-representatives/login` (`vertegenwoordiger@demo-club.nl`, password `demo-wachtwoord`, see the auth collection) and paste the `token` into `token`. Locally `npm run token:dev -- vertegenwoordiger@demo-club.nl` works too.\n\nRun the requests from top to bottom: \"Create activity\" saves the new id in `activityId`, which the later requests use.",
+    "description": "Requests for the Activity feature (see docs/activities.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Log in with `POST /api/auth/club-representatives/login` (`vertegenwoordiger@demo-club.nl`, password `demo-wachtwoord`, see the auth collection) and paste the `token` into `token`. Locally `npm run token:dev -- vertegenwoordiger@demo-club.nl` works too.\n\nWithout a token `GET /activities` is only a preview (2 activities) and the details give 401; with any token you see everything.\n\nRun the requests from top to bottom: \"Create activity\" saves the new id in `activityId`, which the later requests use.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -20,6 +20,10 @@
     {
       "key": "activityId",
       "value": "1"
+    },
+    {
+      "key": "adminToken",
+      "value": ""
     }
   ],
   "item": [
@@ -180,6 +184,35 @@
           }
         },
         {
+          "name": "List activities as a visitor (preview)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Preview', () => pm.expect(pm.response.json().preview).to.eql(true));",
+                  "pm.test('At most 2 activities', () => pm.expect(pm.response.json().data.length).to.be.at.most(2));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/activities",
+              "host": ["{{baseUrl}}"],
+              "path": ["activities"]
+            },
+            "description": "Without a login only the first 2 activities come back; pagination.total counts all of them, so the frontend can blur the rest."
+          }
+        },
+        {
           "name": "List activities",
           "event": [
             {
@@ -193,7 +226,14 @@
           "request": {
             "method": "GET",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
@@ -217,7 +257,14 @@
           "request": {
             "method": "GET",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
@@ -252,7 +299,14 @@
           "request": {
             "method": "GET",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
@@ -286,7 +340,14 @@
           "request": {
             "method": "GET",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
@@ -390,13 +451,287 @@
           "request": {
             "method": "GET",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/activities/{{activityId}}",
               "host": ["{{baseUrl}}"],
               "path": ["activities", "{{activityId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Administrator reviews the activity",
+      "item": [
+        {
+          "name": "Log in as the demo administrator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('adminToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/administrators/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "administrators", "login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"beheerder@localheroes.nl\",\n  \"password\": \"demo-wachtwoord\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Needs changes (with a note)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Needs changes', () => pm.expect(pm.response.json().approvalStatus).to.eql('NEEDS_CHANGES'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/activities/{{activityId}}/approval-status",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "activities", "{{activityId}}", "approval-status"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approvalStatus\": \"NEEDS_CHANGES\",\n  \"reviewNote\": \"Vul ook de kosten voor kleding in.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Run \"Create activity\" first. The club sees the note in GET /api/me/club/activities; editing the activity sends it back to PENDING."
+          }
+        },
+        {
+          "name": "Needs changes without a note (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/activities/{{activityId}}/approval-status",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "activities", "{{activityId}}", "approval-status"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approvalStatus\": \"NEEDS_CHANGES\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Own activities that need changes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/club/activities?approvalStatus=NEEDS_CHANGES",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "club", "activities"],
+              "query": [
+                {
+                  "key": "approvalStatus",
+                  "value": "NEEDS_CHANGES"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reject (optional note)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/activities/{{activityId}}/approval-status",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "activities", "{{activityId}}", "approval-status"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approvalStatus\": \"REJECTED\",\n  \"reviewNote\": \"Dit is geen sportactiviteit.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Approve (no note)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/activities/{{activityId}}/approval-status",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "activities", "{{activityId}}", "approval-status"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approvalStatus\": \"APPROVED\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }
@@ -638,7 +973,14 @@
           "request": {
             "method": "GET",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
@@ -662,7 +1004,14 @@
           "request": {
             "method": "GET",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
@@ -676,6 +1025,31 @@
                 }
               ]
             }
+          }
+        },
+        {
+          "name": "Get activity as a visitor (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/activities/{{activityId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["activities", "{{activityId}}"]
+            },
+            "description": "The details need a login (any role)."
           }
         }
       ]

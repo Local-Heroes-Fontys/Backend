@@ -14,8 +14,9 @@ export interface ParentInterestResponse {
 }
 
 /**
- * An interest as the club sees it. Only what the club needs to get in touch: the parent's email and
- * the child's (optional) name and birth year. Never the parent's id or other children.
+ * An interest as the club sees it. Only what the club needs to get in touch: the parent's email,
+ * name and phone (null = not shared) and the child's (optional) name, age and favourite sports.
+ * Never the parent's id, the child's birth month or other children.
  */
 export interface ClubInterestResponse {
   id: number;
@@ -23,6 +24,12 @@ export interface ClubInterestResponse {
   /** ISO 8601 timestamp. */
   createdAt: string;
   activity: { id: number; name: string };
-  parent: { email: string };
-  child: { name: string | null; birthYear: number } | null;
+  parent: { email: string; name: string | null; phone: string | null };
+  child: {
+    name: string | null;
+    birthYear: number;
+    age: number;
+    /** Names, sorted. */
+    favouriteSports: string[];
+  } | null;
 }

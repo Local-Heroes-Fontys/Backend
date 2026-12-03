@@ -1,6 +1,6 @@
 import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
-import type { CreateParentData } from '../types/parents.types';
+import type { CreateParentData, ParentProfileData } from '../types/parents.types';
 
 export function findParentByEmail(email: string) {
   return prisma.parent.findUnique({ where: { email } });
@@ -25,6 +25,10 @@ export async function createParent(data: CreateParentData) {
 // that is written here.
 function isDuplicateEmail(err: unknown) {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
+}
+
+export function updateProfile(id: number, data: ParentProfileData) {
+  return prisma.parent.update({ where: { id }, data });
 }
 
 export async function updatePasswordHash(id: number, passwordHash: string): Promise<void> {

@@ -27,9 +27,13 @@ Child  0..1 ── * Interest
 
 ## Privacy
 
-Showing interest means the club gets the parent's **email** and the child's **name** (if shared)
-and **birth year**, because the club has to get in touch. Nothing else: not the parent's id, not
-other children. The frontend should say this before the parent confirms.
+Showing interest means the club gets the parent's **email**, **name** and **phone** (the last two
+only if the parent shared them in their profile, see
+[parents-and-children.md](parents-and-children.md#profile-contact-details)) and the child's **name**
+(if shared), **birth year**, **age** and **favourite sports**, because the club has to get in touch
+and needs to know who to expect (BPMN v3, process 5). Nothing else: not the parent's id, not the
+child's birth month (only the age worked out from it), not other children. The frontend should say
+this before the parent confirms.
 
 An interest is private family data, so someone else's interest is always a `404`, never a `403`:
 for a parent asking about another parent's interest, and for a club asking about an interest in
@@ -67,7 +71,14 @@ Response `201`, the parent's view (also the shape of the parent's list):
     "name": "Voetbaltraining O10",
     "...": "same shape as GET /activities/:id"
   },
-  "child": { "id": 3, "name": "Sam", "birthYear": 2017 }
+  "child": {
+    "id": 3,
+    "name": "Sam",
+    "birthYear": 2017,
+    "birthMonth": 3,
+    "age": 9,
+    "favouriteSports": [{ "id": 5, "name": "Judo" }]
+  }
 }
 ```
 
@@ -95,8 +106,8 @@ and `activityId`.
       "status": "NEW",
       "createdAt": "2026-12-03T10:15:00.000Z",
       "activity": { "id": 12, "name": "Voetbaltraining O10" },
-      "parent": { "email": "ouder@example.nl" },
-      "child": { "name": "Sam", "birthYear": 2017 }
+      "parent": { "email": "ouder@example.nl", "name": "Robin de Vries", "phone": "06 1234 5678" },
+      "child": { "name": "Sam", "birthYear": 2017, "age": 9, "favouriteSports": ["Judo"] }
     }
   ],
   "pagination": { "page": 1, "pageSize": 20, "total": 1, "totalPages": 1 }

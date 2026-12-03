@@ -27,7 +27,9 @@ or no/invalid token, `403` account blocked, `409` email already has a parent acc
 
 ### Sign-up and login
 
-Body: `{ "email": "ouder@example.com", "password": "een-goed-wachtwoord" }`. Emails are trimmed and
+Body: `{ "email": "ouder@example.com", "password": "een-goed-wachtwoord" }`. At sign-up a parent
+may also send `name` and `phone` (optional contact details for clubs, see
+[parents-and-children.md](parents-and-children.md#profile-contact-details)). Emails are trimmed and
 lowercased. A new password follows `passwordSchema` (8 to 128 characters, not only spaces); at
 login only the length is checked, so older accounts keep working.
 
@@ -36,7 +38,13 @@ Response (`201` for sign-up, `200` for login):
 ```json
 {
   "token": "eyJhbGciOiJIUzI1NiIs...",
-  "account": { "role": "parent", "id": 1, "email": "ouder@example.com" }
+  "account": {
+    "role": "parent",
+    "id": 1,
+    "email": "ouder@example.com",
+    "name": null,
+    "phone": null
+  }
 }
 ```
 
@@ -88,7 +96,10 @@ a representative's club can't be faked.
 
 | Area                                        | Who                                                                |
 | ------------------------------------------- | ------------------------------------------------------------------ |
-| `GET` sports, clubs, activities, funds      | everyone (only approved clubs and approved activities of them)     |
+| `GET` sports, clubs, funds                  | everyone (only approved, unblocked clubs)                          |
+| `GET /api/activities`                       | everyone; visitors get a preview (2 items), accounts the full list |
+| `GET /api/activities/:id`                   | any logged-in account (visitors are asked to sign up)              |
+| `/api/me/profile`, `/api/eligibility-...`   | parent                                                             |
 | `/api/auth/...` sign-up and login           | everyone                                                           |
 | `/api/me/children/...`, `/api/me/interests` | parent: only their **own** children, saved activities, interests   |
 | `/api/me/club/...`                          | representative: only their **own** club, its activities, interests |

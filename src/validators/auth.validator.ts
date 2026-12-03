@@ -1,9 +1,21 @@
 import { z } from 'zod';
 
-import { emailSchema, passwordSchema } from './common.validator';
+import { emailSchema, optionalText, passwordSchema, phoneSchema } from './common.validator';
 
-/** Body for POST /api/auth/parents/signup. The new password follows the shared password rules. */
-export const parentSignupBodySchema = z.object({
+/**
+ * A parent's contact details. Both optional: the club then only has the email address. Missing,
+ * null and blank all become null ("not shared"). Also the body of PUT /api/me/profile.
+ */
+export const parentProfileBodySchema = z.object({
+  name: optionalText(z.string().trim().min(2).max(100)),
+  phone: optionalText(phoneSchema),
+});
+
+/**
+ * Body for POST /api/auth/parents/signup. The new password follows the shared password rules; the
+ * contact details can also be filled in later.
+ */
+export const parentSignupBodySchema = parentProfileBodySchema.extend({
   email: emailSchema,
   password: passwordSchema,
 });
@@ -29,5 +41,6 @@ export const changePasswordBodySchema = z
   });
 
 export type ParentSignupInput = z.infer<typeof parentSignupBodySchema>;
+export type ParentProfileInput = z.infer<typeof parentProfileBodySchema>;
 export type LoginInput = z.infer<typeof loginBodySchema>;
 export type ChangePasswordInput = z.infer<typeof changePasswordBodySchema>;

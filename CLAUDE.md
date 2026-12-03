@@ -12,8 +12,10 @@ without an account.
 
 Three kinds of users have accounts (see `docs/auth.md`):
 
-- **Parents** sign up, add their children (only a birth year, optionally a name), save activities
-  per child and show interest in activities.
+- **Parents** sign up (optionally with a name and phone for clubs), add their children (birth year
+  and month, optional name and favourite sports), save activities per child, show interest in
+  activities and do the Jeugdfonds eligibility questionnaire. Visitors without an account see a
+  preview of two activities.
 - **Club representatives** get an account from an administrator and manage their club's details,
   activities and costs, and follow up on interests.
 - **Administrators** create club accounts, approve or reject new and changed activities (a changed
@@ -58,12 +60,20 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
   - Parents never see unapproved content: saving or listing a pending activity is hidden too.
   - Club details are no longer reviewed (`PUT /api/me/club` is online at once); the club approval
     status is kept but unused.
+  - BPMN v3 (Dec 2026): visitors get a 2-activity preview and need a login for details; children
+    have a birth month and favourite sports and `GET /api/activities?childId=` filters for one
+    child; parents have an optional name/phone (`/api/me/profile`) that clubs see on interests;
+    the Jeugdfonds questionnaire (`/api/eligibility-questionnaire`, placeholder questions, nothing
+    stored); administrators can answer `NEEDS_CHANGES` with a `reviewNote`.
   - Administrators block/unblock parents and whole clubs (`PUT /api/admin/{parents,clubs}/:id/blocked`,
     `GET /api/admin/parents`). See `docs/admin.md#blocking`.
 - **Not built yet (known gaps):**
   - No rate limiting on the login endpoints; no logout/token revocation; no forgotten-password
     flow (needs email).
   - No email notifications (e.g. to a club when a new interest arrives).
+  - BPMN v3 gaps: keeping the old version of an edited activity (and restoring it on decline), the
+    privacy statement at sign-up, notifications (processes 3-6, incl. the club's update to
+    interested parents), and the real Jeugdfonds questions.
   - No CI pipeline: run the checks below yourself before opening a PR.
 
 ## Tech stack (decided)
@@ -125,7 +135,8 @@ Files are named `<feature>.<layer>.ts` with the feature in plural camelCase
    `{ data, pagination }` (`PaginatedResponse`, `page`/`pageSize` from `paginationQuerySchema`).
 7. **Money is exact:** `DECIMAL` in MySQL, a string like `"32.50"` in JSON, never JavaScript number
    arithmetic on amounts. Cost items are never summed into one total.
-8. **Store as little as possible about children:** birth year only, name optional. `null` means
+8. **Store as little as possible about children:** birth year and month (never the day), name
+   and favourite sports optional. Send a club the age, not the birth month. `null` means
    "not shared"; blank strings become `null`. Deleting a parent cascades to children and their
    saved activities.
 9. **Passwords** only through `password.service.ts`; emails are trimmed and lowercased.

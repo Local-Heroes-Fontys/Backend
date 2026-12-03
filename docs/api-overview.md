@@ -19,8 +19,8 @@ temporary password gets `403` everywhere except `/auth/me` and `/auth/password`.
 | GET    | `/auth/me`                                                          | any logged-in               | 200       | [auth](auth.md)                                     |
 | PUT    | `/auth/password`                                                    | any logged-in               | 204       | [auth](auth.md)                                     |
 | GET    | `/sports`                                                           | public                      | 200       | [activities](activities.md#get-apisports)           |
-| GET    | `/activities?sportId&clubId&age&page&pageSize`                      | public                      | 200       | [activities](activities.md#get-apiactivities)       |
-| GET    | `/activities/:id`                                                   | public                      | 200       | [activities](activities.md)                         |
+| GET    | `/activities?sportId&clubId&age&childId&page&pageSize`              | public (visitors: preview)  | 200       | [activities](activities.md#get-apiactivities)       |
+| GET    | `/activities/:id`                                                   | any logged-in               | 200       | [activities](activities.md)                         |
 | POST   | `/activities`                                                       | representative              | 201       | [activities](activities.md)                         |
 | PUT    | `/activities/:id`                                                   | representative of that club | 200       | [activities](activities.md)                         |
 | DELETE | `/activities/:id`                                                   | representative of that club | 204       | [activities](activities.md)                         |
@@ -28,6 +28,10 @@ temporary password gets `403` everywhere except `/auth/me` and `/auth/password`.
 | GET    | `/clubs/:id`                                                        | public                      | 200       | [clubs](clubs.md)                                   |
 | GET    | `/funds`                                                            | public                      | 200       | [funds](funds.md)                                   |
 | GET    | `/funds/:id`                                                        | public                      | 200       | [funds](funds.md)                                   |
+| GET    | `/eligibility-questionnaire`                                        | parent                      | 200       | [parents](parents-and-children.md)                  |
+| POST   | `/eligibility-questionnaire`                                        | parent                      | 200       | [parents](parents-and-children.md)                  |
+| GET    | `/me/profile`                                                       | parent                      | 200       | [parents](parents-and-children.md)                  |
+| PUT    | `/me/profile`                                                       | parent                      | 200       | [parents](parents-and-children.md)                  |
 | GET    | `/me/children`                                                      | parent                      | 200       | [parents](parents-and-children.md#children)         |
 | GET    | `/me/children/:id`                                                  | parent                      | 200       | [parents](parents-and-children.md#children)         |
 | POST   | `/me/children`                                                      | parent                      | 201       | [parents](parents-and-children.md#children)         |

@@ -101,6 +101,7 @@ beforeEach(async () => {
   // Child tables first, because of the foreign keys.
   await prisma.interest.deleteMany();
   await prisma.savedActivity.deleteMany();
+  await prisma.childFavouriteSport.deleteMany();
   await prisma.child.deleteMany();
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
@@ -147,7 +148,14 @@ describe('POST /api/me/interests', () => {
       status: 'NEW',
       createdAt: expect.any(String),
       activity: expect.objectContaining({ id: activityId, name: 'Voetbaltraining O10' }),
-      child: { id: childId, name: 'Sam', birthYear: 2017 },
+      child: {
+        id: childId,
+        name: 'Sam',
+        birthYear: 2017,
+        birthMonth: null,
+        age: new Date().getFullYear() - 2017,
+        favouriteSports: [],
+      },
     });
     expect(res.body.activity.schedules).toHaveLength(1);
   });
@@ -293,11 +301,49 @@ describe('GET /api/me/club/interests', () => {
           status: 'NEW',
           createdAt: expect.any(String),
           activity: { id: activityId, name: 'Voetbaltraining O10' },
-          parent: { email: 'ouder@example.nl' },
-          child: { name: 'Sam', birthYear: 2017 },
+          parent: { email: 'ouder@example.nl', name: null, phone: null },
+          child: {
+            name: 'Sam',
+            birthYear: 2017,
+            age: new Date().getFullYear() - 2017,
+            favouriteSports: [],
+          },
         },
       ],
       pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+    });
+  });
+
+  it("shows the parent's contact details and the child's age and favourite sports", async () => {
+    await prisma.parent.update({
+      where: { id: parentId },
+      data: { name: 'Robin de Vries', phone: '06 1234 5678' },
+    });
+    const judo = await prisma.sport.create({ data: { name: 'Judo' } });
+    const voetbal = await prisma.sport.findUniqueOrThrow({ where: { name: 'Voetbal' } });
+    const child = await prisma.child.create({
+      data: {
+        parentId,
+        birthYear: new Date().getFullYear() - 9,
+        birthMonth: 1,
+        favouriteSports: { create: [{ sportId: voetbal.id }, { sportId: judo.id }] },
+      },
+    });
+    await showInterest({ activityId, childId: child.id });
+
+    const [interest] = (await clubGet(CLUB_INTERESTS)).body.data;
+
+    expect(interest.parent).toEqual({
+      email: 'ouder@example.nl',
+      name: 'Robin de Vries',
+      phone: '06 1234 5678',
+    });
+    // The age, not the birth month: the club doesn't need more than that.
+    expect(interest.child).toEqual({
+      name: null,
+      birthYear: new Date().getFullYear() - 9,
+      age: 9,
+      favouriteSports: ['Judo', 'Voetbal'],
     });
   });
 

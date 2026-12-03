@@ -48,7 +48,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"een-goed-wachtwoord\"\n}",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"een-goed-wachtwoord\",\n  \"name\": \"Robin de Vries\",\n  \"phone\": \"06 1234 5678\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -137,7 +137,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Sam\",\n  \"birthYear\": 2017\n}",
+              "raw": "{\n  \"name\": \"Sam\",\n  \"birthYear\": 2017,\n  \"birthMonth\": 3\n}",
               "options": {
                 "raw": {
                   "language": "json"

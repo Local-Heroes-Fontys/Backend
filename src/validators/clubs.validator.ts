@@ -6,14 +6,8 @@ import {
   optionalText,
   paginationQuerySchema,
   passwordSchema,
+  phoneSchema,
 } from './common.validator';
-
-// Digits, spaces, dashes and brackets, optionally starting with "+". At most 20 characters,
-// e.g. "040 123 4567" or "+31 (0)40-1234567".
-const phoneSchema = z
-  .string()
-  .trim()
-  .regex(/^\+?[0-9][0-9 ()-]{5,18}$/, 'Use a phone number like 040 123 4567');
 
 /**
  * The club details, for creating and for PUT (which replaces all of them, so leaving out an

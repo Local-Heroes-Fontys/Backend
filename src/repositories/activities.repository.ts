@@ -26,7 +26,8 @@ export const visibleToParentsWhere = {
 } satisfies Prisma.ActivityWhereInput;
 
 interface ActivityFilters {
-  sportId?: number;
+  /** Any of these sports (one chosen sport, or a child's favourites). */
+  sportIds?: number[];
   clubId?: number;
   age?: number;
   approvalStatus?: ApprovalStatus;
@@ -37,7 +38,7 @@ interface ActivityFilters {
 }
 
 export async function findActivities({
-  sportId,
+  sportIds,
   clubId,
   age,
   approvalStatus,
@@ -48,7 +49,7 @@ export async function findActivities({
   // Prisma ignores `undefined` values, so a filter that was not given is simply skipped.
   // The age filter keeps activities where minAge <= age <= maxAge.
   const where: Prisma.ActivityWhereInput = {
-    sportId,
+    sportId: sportIds && { in: sportIds },
     clubId,
     minAge: { lte: age },
     maxAge: { gte: age },
@@ -104,6 +105,8 @@ export async function updateOwnActivity(
         approvalStatus: 'PENDING',
         reviewedById: null,
         reviewedAt: null,
+        // The old note was about the old version; the club has now answered it.
+        reviewNote: null,
         schedules: { deleteMany: {}, create: schedules },
         costItems: { deleteMany: {}, create: costItems },
       },
@@ -121,16 +124,20 @@ export async function deleteOwnActivity(id: number, clubId: number): Promise<boo
   return count === 1;
 }
 
-/** Records an administrator's decision. Returns null when the activity doesn't exist. */
+/**
+ * Records an administrator's decision and note (null removes an earlier note). Returns null when the
+ * activity doesn't exist.
+ */
 export async function reviewActivity(
   id: number,
   approvalStatus: Exclude<ApprovalStatus, 'PENDING'>,
+  reviewNote: string | null,
   administratorId: number,
 ): Promise<ActivityWithRelations | null> {
   try {
     return await prisma.activity.update({
       where: { id },
-      data: { approvalStatus, reviewedById: administratorId, reviewedAt: new Date() },
+      data: { approvalStatus, reviewNote, reviewedById: administratorId, reviewedAt: new Date() },
       include: activityInclude,
     });
   } catch (err) {

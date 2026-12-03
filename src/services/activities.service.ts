@@ -2,29 +2,76 @@ import { AppError } from '../errors/AppError';
 import * as activitiesRepository from '../repositories/activities.repository';
 import type { ActivityWithRelations } from '../repositories/activities.repository';
 import * as sportsRepository from '../repositories/sports.repository';
-import type { ActivityResponse } from '../types/activities.types';
-import type { AuthenticatedAdministrator, AuthenticatedRepresentative } from '../types/auth.types';
+import * as childrenRepository from '../repositories/children.repository';
+import type { ActivityListResponse, ActivityResponse } from '../types/activities.types';
+import type {
+  Authenticated,
+  AuthenticatedAdministrator,
+  AuthenticatedRepresentative,
+} from '../types/auth.types';
 import type { PaginatedResponse } from '../types/common.types';
 import type {
   ActivityInput,
   ListActivitiesQuery,
   OwnActivitiesQuery,
 } from '../validators/activities.validator';
-import type { AdminListActivitiesQuery, ReviewInput } from '../validators/admin.validator';
+import type { ActivityReviewInput, AdminListActivitiesQuery } from '../validators/admin.validator';
+import { childAge } from './children.service';
 
 // NOTE: the list returns the full activity (description, club contact, all cost items) for every
 // item. That keeps this example simple. Later, when the frontend knows what its cards show, add a
 // smaller summary response for the list and keep the full response for GET /activities/:id.
 // Parents only see an activity when both the activity AND its club are APPROVED.
 
-/** The public list: only approved activities of approved clubs. */
-export function listActivities(
-  query: ListActivitiesQuery,
-): Promise<PaginatedResponse<ActivityResponse>> {
-  return findActivitiesPage({ ...query, approvalStatus: 'APPROVED' }, true);
+/** How many activities a visitor without an account sees (BPMN v3: "first two visible"). */
+export const PREVIEW_SIZE = 2;
+
+/**
+ * The public list: only approved activities of approved clubs. A visitor (no account) gets a
+ * preview: the first PREVIEW_SIZE matches and the total, never the rest, so a blurred list in the
+ * frontend really hides it. With `childId` a parent sees the activities for that child's age and
+ * favourite sports.
+ */
+export async function listActivities(
+  { childId, ...query }: ListActivitiesQuery,
+  account: Authenticated | undefined,
+): Promise<ActivityListResponse> {
+  if (!account) {
+    if (childId !== undefined) throw new AppError(401, 'Log in as a parent to filter for a child');
+    const page = await findActivitiesPage(
+      { ...query, page: 1, pageSize: PREVIEW_SIZE, approvalStatus: 'APPROVED' },
+      true,
+    );
+    return { ...page, preview: true };
+  }
+
+  const filters = childId === undefined ? {} : await childFilters(childId, account);
+  const page = await findActivitiesPage({ ...query, ...filters, approvalStatus: 'APPROVED' }, true);
+  return { ...page, preview: false };
 }
 
-/** The public details. Anything parents may not see yet is a 404, as if it doesn't exist. */
+/**
+ * The child's age and favourite sports as list filters. A sport the parent picks in the filter wins
+ * over the favourites; without favourites every sport is shown.
+ */
+async function childFilters(
+  childId: number,
+  account: Authenticated,
+): Promise<{ age: number; sportIds?: number[] }> {
+  if (account.role !== 'parent') {
+    throw new AppError(401, 'Log in as a parent to filter for a child');
+  }
+  const child = await childrenRepository.findOwnChild(account.id, childId);
+  // Another parent's child is "not found" too, so we don't reveal that it exists.
+  if (!child) throw new AppError(404, 'Child not found');
+  const sportIds = child.favouriteSports.map((favourite) => favourite.sportId);
+  return { age: childAge(child), sportIds: sportIds.length > 0 ? sportIds : undefined };
+}
+
+/**
+ * The public details, only for a logged-in account (visitors are asked to sign up first). Anything
+ * parents may not see yet is a 404, as if it doesn't exist.
+ */
 export async function getActivity(id: number): Promise<ActivityResponse> {
   const activity = await activitiesRepository.findActivityById(id);
   if (!activity || !isVisibleToParents(activity)) {
@@ -73,15 +120,20 @@ export async function getActivityForAdmin(id: number): Promise<ActivityResponse>
 }
 
 /**
- * Approves or rejects an activity. An approved activity of a club that is not approved stays
- * hidden until the club is approved too.
+ * Approves or rejects an activity, or sends it back with a note (NEEDS_CHANGES). An approved
+ * activity of a club that is not approved stays hidden until the club is approved too.
  */
 export async function reviewActivity(
   id: number,
-  { approvalStatus }: ReviewInput,
+  { approvalStatus, reviewNote }: ActivityReviewInput,
   administrator: AuthenticatedAdministrator,
 ): Promise<ActivityResponse> {
-  const activity = await activitiesRepository.reviewActivity(id, approvalStatus, administrator.id);
+  const activity = await activitiesRepository.reviewActivity(
+    id,
+    approvalStatus,
+    reviewNote,
+    administrator.id,
+  );
   if (!activity) {
     throw new AppError(404, 'Activity not found');
   }
@@ -98,7 +150,10 @@ export async function createActivity(
   return toActivityResponse(activity);
 }
 
-/** Replaces the activity. It goes back to PENDING: an administrator has to review the changes. */
+/**
+ * Replaces the activity. It goes back to PENDING (also after NEEDS_CHANGES: this is how the club
+ * sends it again): an administrator has to review the changes.
+ */
 export async function updateActivity(
   id: number,
   input: ActivityInput,
@@ -123,11 +178,20 @@ export async function deleteActivity(
 }
 
 async function findActivitiesPage(
-  { page, pageSize, sportId, clubId, age, approvalStatus }: AdminListActivitiesQuery,
+  {
+    page,
+    pageSize,
+    sportId,
+    sportIds,
+    clubId,
+    age,
+    approvalStatus,
+  }: AdminListActivitiesQuery & { sportIds?: number[] },
   onlyApprovedClubs: boolean,
 ): Promise<PaginatedResponse<ActivityResponse>> {
   const { activities, total } = await activitiesRepository.findActivities({
-    sportId,
+    // A sport chosen in the filter wins over a child's favourite sports.
+    sportIds: sportId !== undefined ? [sportId] : sportIds,
     clubId,
     age,
     approvalStatus,
@@ -194,6 +258,7 @@ export function toActivityResponse(activity: ActivityWithRelations): ActivityRes
       frequency: item.frequency,
     })),
     approvalStatus: activity.approvalStatus,
+    reviewNote: activity.reviewNote,
     createdAt: activity.createdAt.toISOString(),
     updatedAt: activity.updatedAt.toISOString(),
   };

@@ -86,11 +86,19 @@ export const activityBodySchema = z
   });
 
 // Query strings are always text, so z.coerce turns "8" into 8 first.
-export const listActivitiesQuerySchema = paginationQuerySchema.extend({
+export const activityFiltersSchema = paginationQuerySchema.extend({
   sportId: z.coerce.number().int().positive().optional(),
   clubId: z.coerce.number().int().positive().optional(),
   age: z.coerce.number().int().min(0).max(99).optional(),
+  // Only for a logged-in parent: filters on that child's age and favourite sports.
+  childId: z.coerce.number().int().positive().optional(),
 });
+
+/** GET /api/activities. `childId` already decides the age, so the two can't be combined. */
+export const listActivitiesQuerySchema = activityFiltersSchema.refine(
+  (query) => query.childId === undefined || query.age === undefined,
+  { path: ['age'], message: 'Use either childId or age, not both' },
+);
 
 /** For GET /api/me/club/activities: the club's own activities, optionally one status. */
 export const ownActivitiesQuerySchema = paginationQuerySchema.extend({

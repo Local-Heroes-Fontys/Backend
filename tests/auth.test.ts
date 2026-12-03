@@ -36,6 +36,7 @@ function login(role: 'parents' | 'club-representatives' | 'administrators', body
 }
 
 beforeEach(async () => {
+  await prisma.childFavouriteSport.deleteMany();
   await prisma.child.deleteMany();
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
@@ -75,7 +76,13 @@ describe('POST /api/auth/parents/signup', () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       token: expect.any(String),
-      account: { role: 'parent', id: expect.any(Number), email: 'ouder@example.com' },
+      account: {
+        role: 'parent',
+        id: expect.any(Number),
+        email: 'ouder@example.com',
+        name: null,
+        phone: null,
+      },
     });
     const saved = await prisma.parent.findUniqueOrThrow({ where: { id: res.body.account.id } });
     // Any scrypt settings, so the test keeps passing when they are raised later.
@@ -164,6 +171,8 @@ describe('login', () => {
       role: 'parent',
       id: expect.any(Number),
       email: 'ouder@example.com',
+      name: null,
+      phone: null,
     });
     expect((await as(res.body.token).get('/api/me/children')).status).toBe(200);
   });

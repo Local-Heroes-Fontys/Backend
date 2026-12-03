@@ -88,6 +88,8 @@ export async function signupParent(input: ParentSignupInput): Promise<LoginRespo
   }
   const parent = await parentsRepository.createParent({
     email: input.email,
+    name: input.name,
+    phone: input.phone,
     passwordHash: await passwordService.hashPassword(input.password),
   });
   // Still possible after the check above, when two requests use the same email at the same time.
@@ -169,7 +171,9 @@ function findAccountById(role: Role, id: number) {
 async function findAccountResponse(role: Role, id: number): Promise<AccountResponse | null> {
   if (role === 'parent') {
     const parent = await parentsRepository.findParentById(id);
-    return parent && { role, id: parent.id, email: parent.email };
+    return (
+      parent && { role, id: parent.id, email: parent.email, name: parent.name, phone: parent.phone }
+    );
   }
   if (role === 'club_representative') {
     const rep = await clubRepresentativesRepository.findRepresentativeById(id);

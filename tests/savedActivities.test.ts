@@ -79,6 +79,7 @@ async function createActivity(clubId: number, sportId: number, name: string) {
 beforeEach(async () => {
   // Children first, because of the foreign keys.
   await prisma.savedActivity.deleteMany();
+  await prisma.childFavouriteSport.deleteMany();
   await prisma.child.deleteMany();
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();

@@ -33,13 +33,14 @@ a club offline, blocking is the intended tool.
 
 ```text
 Administrator 0..1 ──── * SportsClub   (reviewedById)
-Administrator 0..1 ──── * Activity     (reviewedById)
+Administrator 0..1 ──── * Activity     (reviewedById, reviewNote)
 ```
 
 | Table / column                      | Notes                                                                      |
 | ----------------------------------- | -------------------------------------------------------------------------- |
 | `administrators`                    | `name`, unique `email`, `passwordHash` (scrypt, the same as other users)   |
-| `approvalStatus` (clubs/activities) | `PENDING`, `APPROVED` or `REJECTED`                                        |
+| `approvalStatus` (clubs/activities) | `PENDING`, `APPROVED`, `REJECTED`; activities also `NEEDS_CHANGES`         |
+| `reviewNote` (activities)           | The note to the club; see "Needs changes" below                            |
 | `reviewedById`                      | The ERD's `approved_by`: who made the last decision, approve **or** reject |
 | `reviewedAt`                        | When that decision was made                                                |
 
@@ -109,6 +110,30 @@ or `"REJECTED"`. `PENDING` is refused: an activity only goes back to `PENDING` w
 changes it. An administrator can change an earlier decision at any time. The response is the
 updated club or activity.
 
+**Needs changes (activities only).** BPMN v3, process 4: instead of approving or rejecting, the
+administrator writes what the club must change and sends the activity back:
+
+```json
+{ "approvalStatus": "NEEDS_CHANGES", "reviewNote": "Vul ook de kosten voor kleding in." }
+```
+
+| Decision        | `reviewNote`                                    |
+| --------------- | ----------------------------------------------- |
+| `APPROVED`      | not allowed (`400`); an earlier note is removed |
+| `REJECTED`      | optional, e.g. why it doesn't fit the platform  |
+| `NEEDS_CHANGES` | required, 3 to 1000 characters (`400` without)  |
+
+The note is trimmed; a blank note counts as none. A new decision replaces the old note. The club
+sees `approvalStatus` and `reviewNote` on its own activities (`GET /api/me/club/activities`,
+`?approvalStatus=NEEDS_CHANGES` lists what it still has to fix). Parents don't see the activity.
+When the club edits it (`PUT /api/activities/:id`), it goes back to `PENDING` and the note is
+cleared: that is how the club "sends it again". `?approvalStatus=NEEDS_CHANGES` works in the admin
+list too.
+
+`NEEDS_CHANGES` is refused for clubs (`400`; also a CHECK constraint): club details are not reviewed.
+The database also refuses `NEEDS_CHANGES` without a note, and a note on a `PENDING` or `APPROVED`
+activity (`*_bpmn_v3_children_contact_review`).
+
 ## Blocking
 
 Blocking is not part of reviewing: it is for accounts that misbehave (spam, fake clubs, abuse).
@@ -140,5 +165,4 @@ case we need, and it keeps one switch per club.
 
 ## Not part of this feature
 
-- **A reason for rejecting**, so the club knows what to change.
 - **Removing clubs or representatives**: the administrator can create them, not delete them yet.
