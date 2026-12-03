@@ -5,7 +5,7 @@ import type { ActivityData } from '../types/activities.types';
 
 // Every query returns the activity together with its sport, club and cost items,
 // so the service can always build the same response.
-const activityInclude = {
+export const activityInclude = {
   sport: true,
   club: true,
   costItems: { orderBy: { id: 'asc' } },
@@ -60,6 +60,11 @@ export async function findActivities({
 
 export function findActivityById(id: number) {
   return prisma.activity.findUnique({ where: { id }, include: activityInclude });
+}
+
+/** Only checks that the activity exists, without loading its sport, club and cost items. */
+export async function activityExists(id: number): Promise<boolean> {
+  return (await prisma.activity.findUnique({ where: { id }, select: { id: true } })) !== null;
 }
 
 // A "nested write" (`costItems: { create: ... }`) saves the activity and all its cost items in

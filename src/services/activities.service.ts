@@ -138,7 +138,7 @@ async function assertSportExists(sportId: number) {
 }
 
 /** Turns the database record into the API response (DTO). */
-function toActivityResponse(activity: ActivityWithRelations): ActivityResponse {
+export function toActivityResponse(activity: ActivityWithRelations): ActivityResponse {
   const { sport, club } = activity;
   return {
     id: activity.id,
