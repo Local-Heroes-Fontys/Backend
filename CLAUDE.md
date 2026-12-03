@@ -1,0 +1,154 @@
+# CLAUDE.md
+
+Context for Claude Code (and new team members) working in this repository. Read this first; the
+`docs/` folder has the detail. Keep the **Status** section up to date when a feature is merged.
+
+## What Local Heroes is
+
+Local Heroes helps **parents in Eindhoven find a sports activity for their child**: discover sports
+and clubs nearby, see what an activity really costs, and find financial help when the costs are a
+barrier (the frontend's tagline: _"Sport ontdekken. Kosten bekijken. Hulp vinden."_). Browsing works
+without an account.
+
+Two kinds of users have accounts:
+
+- **Parents** register, add their children (only a birth year, optionally a name) and save
+  activities per child.
+- **Club representatives** register their sports club and manage the club's activities and costs.
+
+This repo is the **REST API**. The React + Vite frontend lives in the sibling repo
+`../Frontend` (organisation `Local-Heroes-Fontys` on GitHub). It is a Fontys group project, so
+several developers work here, some new to the stack: **consistency with the existing features
+matters more than clever code.**
+
+## Status
+
+Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compared against it.
+
+- **Done (on `dev`):**
+  - Project setup: Express 5 + TypeScript, Prisma 7 + MySQL 8.4 in Docker, Zod, Vitest, ESLint,
+    Prettier, Postman collections (`postman/`).
+  - Sports: fixed list from the seed, `GET /api/sports`.
+  - Activities (the reference feature): public list with filters and pagination, CRUD for club
+    representatives, cost items, DB CHECK constraints. See `docs/activities.md`.
+  - Clubs and representatives: club registration with first representative, list/get, update by
+    own representative; approval status stored but not enforced. See `docs/clubs.md`.
+  - Parents: registration (`POST /api/parents`).
+  - Children: CRUD under `/api/parents/:parentId/children`.
+  - Shared password hashing (scrypt) in `password.service.ts`.
+- **In review:** saved activities per child (`feature/saved-activity-routes`): `GET`, `PUT`
+  (201 first save, 200 again) and `DELETE` under `.../children/:childId/saved-activities`; the list
+  returns the full activity. See `docs/parents-and-children.md`.
+- **Not built yet (known gaps):**
+  - **No login endpoints.** Club representatives use a JWT from `npm run token:dev`. Parents have
+    no auth at all: the `parentId` comes from the URL, so anyone can call the parent/child routes.
+    When parent login is added, every `/parents/:parentId/...` route must check that the logged-in
+    parent is that parent.
+  - Club review by an admin (approve/reject) and hiding non-approved clubs and their activities.
+  - Financial help information (shown on the frontend homepage, no backend yet).
+  - No CI pipeline: run the checks below yourself before opening a PR.
+
+## Tech stack (decided)
+
+| Layer      | Choice                                                                             |
+| ---------- | ---------------------------------------------------------------------------------- |
+| Runtime    | Node.js 24 (`.nvmrc`), TypeScript (strict), CommonJS                               |
+| Web        | Express 5 (async errors reach the error handler without `try/catch`), helmet, cors |
+| Database   | MySQL 8.4 (Docker Compose locally), Prisma 7 ORM with the MariaDB driver adapter   |
+| Validation | Zod 4 (`schema.parse()` in controllers; also validates env vars at startup)        |
+| Auth       | JWT (HS256, `JWT_SECRET`) for club representatives; scrypt password hashes         |
+| Tests      | Vitest + Supertest against a real `local_heroes_test` database                     |
+| Quality    | ESLint (typescript-eslint), Prettier (single quotes, width 100)                    |
+
+## Repository layout
+
+```text
+database/       schema.prisma, migrations/ (generated, never edit), seed.ts, docker-init/
+docs/           Feature and architecture docs (see the index below)
+postman/        Postman collections per feature
+scripts/        Developer tools (create-dev-token.ts)
+src/
+  routes/ -> controllers/ -> services/ -> repositories/ -> Prisma -> MySQL
+  validators/   Zod schemas for body, query and URL params
+  types/        Repository input types and response DTOs
+  middleware/   errorHandler, notFound, requireClubRepresentative
+  errors/       AppError (expected errors with a status code)
+  config/env.ts Validated environment variables
+  generated/    Prisma Client (not in git; `npm install` or `npx prisma generate` recreates it)
+tests/          One test file per feature (+ *.service.test.ts with mocked repositories)
+```
+
+Files are named `<feature>.<layer>.ts` with the feature in plural camelCase
+(`savedActivities.service.ts`). Other layers are imported as a namespace
+(`import * as childrenRepository from ...`).
+
+## Rules that matter
+
+1. **Layers.** route → controller → service → repository. Only repositories (and seed, scripts,
+   tests) import `prisma`. Services never touch `req`/`res`. Controllers contain no business rules.
+2. **Validate all input in the controller** with a Zod schema's `.parse()`: body, query and URL
+   params (`z.coerce.number().int().positive()` for ids). Reuse existing schemas
+   (`common.validator.ts`, `parentIdParamsSchema`, `passwordSchema`, `emailSchema`) instead of
+   writing the same rule again.
+3. **Expected errors are `AppError(status, message)`**; `errorHandler` turns them (and `ZodError`)
+   into `{ "error": { "message", "details"? } }`. Never send internal error details to the client.
+   API messages are in English.
+4. **Never send Prisma records to the client.** Map them to a DTO in the service
+   (`toXResponse()`); DTO types live in `src/types/`. A password hash never leaves the server.
+5. **Ownership goes in the query's `where`** (`{ id, clubId }`, `{ id, parentId }`) so the check and
+   the write are one operation. The club comes from the database via the token, never from the
+   body. Someone else's **child** gives 404 (don't reveal it exists); someone else's **club or
+   activity** (public data) gives 403.
+6. **Status codes and shapes are consistent:** 201 when something is created, 200 for reads and
+   updates, 204 with no body for deletes. Simple lists are `{ data: [...] }`; paginated lists are
+   `{ data, pagination }` (`PaginatedResponse`, `page`/`pageSize` from `paginationQuerySchema`).
+7. **Money is exact:** `DECIMAL` in MySQL, a string like `"32.50"` in JSON, never JavaScript number
+   arithmetic on amounts. Cost items are never summed into one total.
+8. **Store as little as possible about children:** birth year only, name optional. `null` means
+   "not shared"; blank strings become `null`. Deleting a parent cascades to children and their
+   saved activities.
+9. **Passwords** only through `password.service.ts`; emails are trimmed and lowercased.
+10. **Unique constraints are the final check** for races: catch Prisma `P2002` in the repository and
+    turn it into a 409 or the existing row. `P2025` = record not found.
+11. **Schema changes** always go through `npm run db:migrate -- --name <change>`; commit the new
+    migration folder and never edit one that is already on `dev`. Rules Prisma can't express go in
+    hand-written CHECK constraints (`--create-only`).
+12. **Every feature has tests** against the real test database, covering the happy path,
+    validation (400), not found (404) and who may do what (401/403/404). Add every new table to
+    the `beforeEach` cleanup of the tests that create its rows (child tables first).
+13. **Copy the closest existing feature.** Activities is the full reference; children is the
+    reference for routes nested under a parent. If you do something differently, say why in the PR.
+
+## Before opening a PR
+
+```bash
+npm run typecheck && npm run lint && npm run format:check && npm test
+```
+
+Tests need MySQL running (`docker compose up -d`). If typecheck complains that a Prisma model
+does not exist, the generated client is stale: run `npx prisma generate`.
+
+Branch from `dev` as `feature/<short-name>`, open the PR into `dev`, fill in the PR template.
+See `docs/contributing.md` for the review checklist.
+
+## Working conventions
+
+- Code, identifiers, commits, docs and API messages in English. Commit messages in the imperative
+  ("Add saved activity routes").
+- Comments explain **why**, not what. English comments are the default; bilingual comments
+  (`// EN: ...` followed by `// NL: ...`) are allowed, as in the saved activities feature.
+- Data shown to Dutch users as-is (sport names, seed data, test data) is in Dutch. Use fictional
+  data in tests and seeds; secrets only in `.env`, never in the repo.
+- Keep `docs/` in step with the code: a new or changed endpoint updates its feature doc,
+  `docs/api-overview.md`, and the Postman collection; a merged feature updates **Status** above.
+
+## Docs index
+
+- `docs/architecture.md` – layers, request flow, error format, auth, data model, design decisions
+- `docs/api-overview.md` – every endpoint on one page, with who may call it
+- `docs/activities.md` – activities, sports and cost items; the reference feature and how to copy it
+- `docs/clubs.md` – sports clubs, club representatives, passwords
+- `docs/parents-and-children.md` – parent registration, children, saved activities
+- `docs/testing.md` – test setup, test types, what each feature must test, common problems
+- `docs/contributing.md` – branches, PRs, review checklist, mistakes we have seen in reviews
+- `README.md` – getting started, scripts, project structure
