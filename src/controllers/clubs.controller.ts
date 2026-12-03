@@ -1,20 +1,17 @@
 import type { Request, Response } from 'express';
 
 import { getClubRepresentative } from '../middleware/requireClubRepresentative';
+import * as activitiesService from '../services/activities.service';
 import * as clubsService from '../services/clubs.service';
+import { ownActivitiesQuerySchema } from '../validators/activities.validator';
 import {
   clubBodySchema,
   clubIdParamsSchema,
   listClubsQuerySchema,
-  registerClubBodySchema,
 } from '../validators/clubs.validator';
 
 // Each handler: validate the input with `.parse()`, call the service, send the result.
-
-export async function registerClub(req: Request, res: Response) {
-  const input = registerClubBodySchema.parse(req.body);
-  res.status(201).json(await clubsService.registerClub(input));
-}
+// Creating clubs is for administrators, see admin.controller.ts.
 
 export async function listClubs(req: Request, res: Response) {
   const query = listClubsQuerySchema.parse(req.query);
@@ -26,8 +23,18 @@ export async function getClub(req: Request, res: Response) {
   res.json(await clubsService.getClub(id));
 }
 
-export async function updateClub(req: Request, res: Response) {
-  const { id } = clubIdParamsSchema.parse(req.params);
+// The representative's own club: /api/me/club
+
+export async function getOwnClub(req: Request, res: Response) {
+  res.json(await clubsService.getOwnClub(getClubRepresentative(req)));
+}
+
+export async function updateOwnClub(req: Request, res: Response) {
   const input = clubBodySchema.parse(req.body);
-  res.json(await clubsService.updateClub(id, input, getClubRepresentative(req)));
+  res.json(await clubsService.updateOwnClub(input, getClubRepresentative(req)));
+}
+
+export async function listOwnActivities(req: Request, res: Response) {
+  const query = ownActivitiesQuerySchema.parse(req.query);
+  res.json(await activitiesService.listOwnActivities(query, getClubRepresentative(req)));
 }

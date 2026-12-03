@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 
+import { getParent } from '../middleware/requireParent';
 import * as savedActivitiesService from '../services/savedActivities.service';
 import {
   childParamsSchema,
@@ -12,14 +13,14 @@ import {
 // roep de service aan en stuur het resultaat terug.
 
 export async function listSavedActivities(req: Request, res: Response) {
-  const { parentId, childId } = childParamsSchema.parse(req.params);
-  res.json({ data: await savedActivitiesService.listSavedActivities(parentId, childId) });
+  const { childId } = childParamsSchema.parse(req.params);
+  res.json({ data: await savedActivitiesService.listSavedActivities(getParent(req).id, childId) });
 }
 
 export async function saveActivity(req: Request, res: Response) {
-  const { parentId, childId, activityId } = savedActivityParamsSchema.parse(req.params);
+  const { childId, activityId } = savedActivityParamsSchema.parse(req.params);
   const { savedActivity, created } = await savedActivitiesService.saveActivity(
-    parentId,
+    getParent(req).id,
     childId,
     activityId,
   );
@@ -29,7 +30,7 @@ export async function saveActivity(req: Request, res: Response) {
 }
 
 export async function removeSavedActivity(req: Request, res: Response) {
-  const { parentId, childId, activityId } = savedActivityParamsSchema.parse(req.params);
-  await savedActivitiesService.removeSavedActivity(parentId, childId, activityId);
+  const { childId, activityId } = savedActivityParamsSchema.parse(req.params);
+  await savedActivitiesService.removeSavedActivity(getParent(req).id, childId, activityId);
   res.status(204).end();
 }

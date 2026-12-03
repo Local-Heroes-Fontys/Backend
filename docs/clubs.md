@@ -1,7 +1,8 @@
 # Sports clubs and club representatives
 
-A sports club registers itself together with its first club representative. Activities belong to a
-club (see [activities.md](activities.md)), and only a representative of that club may change them.
+An administrator creates a sports club together with its first club representative; clubs can't
+sign up themselves. Activities belong to a club (see [activities.md](activities.md)), and only a
+representative of that club may change them. Logging in is described in [auth.md](auth.md).
 
 ## The data
 
@@ -11,10 +12,10 @@ SportsClub 1 ──── * ClubRepresentative
      * Activity
 ```
 
-| Table                  | Notes                                                                                     |
-| ---------------------- | ----------------------------------------------------------------------------------------- |
-| `sports_clubs`         | Club details and contact person. `approvalStatus` is `PENDING`, `APPROVED` or `REJECTED`. |
-| `club_representatives` | `email` is unique. `passwordHash` is a scrypt hash, never the password (see below).       |
+| Table                  | Notes                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `sports_clubs`         | Club details and contact person. `approvalStatus` (kept, see below), `blockedAt`.     |
+| `club_representatives` | `email` is unique. `passwordHash` is a scrypt hash. `mustChangePassword` (see below). |
 
 **What is optional.** Only `name` and `address` are required. `description`, `contactName`,
 `contactPhone` and `contactEmail` may be `null`: a club may choose not to share them in the app, and
@@ -36,19 +37,30 @@ without breaking existing accounts.
 
 ## Endpoints
 
-| Method | URL              | Who                                                  | Success |
-| ------ | ---------------- | ---------------------------------------------------- | ------- |
-| POST   | `/api/clubs`     | everyone (registers a new club)                      | 201     |
-| GET    | `/api/clubs`     | everyone; only `APPROVED` clubs (`page`, `pageSize`) | 200     |
-| GET    | `/api/clubs/:id` | everyone; a club that is not `APPROVED` is a `404`   | 200     |
-| PUT    | `/api/clubs/:id` | representative of that club (club goes to `PENDING`) | 200     |
+| Method | URL                                    | Who                                                  | Success |
+| ------ | -------------------------------------- | ---------------------------------------------------- | ------- |
+| GET    | `/api/clubs`                           | everyone; approved, not blocked (`page`, `pageSize`) | 200     |
+| GET    | `/api/clubs/:id`                       | everyone; a hidden or blocked club is a `404`        | 200     |
+| POST   | `/api/admin/clubs`                     | administrator (creates club + representative)        | 201     |
+| POST   | `/api/admin/clubs/:id/representatives` | administrator (adds a representative)                | 201     |
+| GET    | `/api/me/club`                         | representative: their own club, any status           | 200     |
+| PUT    | `/api/me/club`                         | representative: their own club, no review needed     | 200     |
+| GET    | `/api/me/club/activities`              | representative: all own activities, any status       | 200     |
 
-Administrators see and review clubs of every status under `/api/admin`, see [admin.md](admin.md).
+Administrators also see and review clubs of every status under `/api/admin`, see
+[admin.md](admin.md). The club's interests are under `/api/me/club/interests`, see
+[interests.md](interests.md).
 
-Other status codes: `400` invalid input, `401` no or invalid token, `403` another club, `404` club
-not found, `409` representative email already in use.
+Other status codes: `400` invalid input, `401` no or invalid token, `403` temporary password not
+changed yet or club blocked, `404` club not found, `409` representative email already in use.
 
-### POST /api/clubs
+**Approval status and blocking.** A club is created `APPROVED` and stays that way: club details
+are not reviewed. The `approvalStatus` column and the admin endpoint for it are kept (an
+administrator could still reject a club), but nothing in the normal flow changes it. To take a
+club offline, an administrator **blocks** it (`blockedAt`, shown as `"blocked": true|false` in the
+club's JSON); see [admin.md](admin.md#blocking).
+
+### POST /api/admin/clubs
 
 ```json
 {
@@ -63,28 +75,48 @@ not found, `409` representative email already in use.
   "representative": {
     "name": "Jan de Vries",
     "email": "jan@vveindhovennoord.nl",
-    "password": "een-goed-wachtwoord"
+    "temporaryPassword": "tijdelijk-wachtwoord"
   }
 }
 ```
 
-The club and representative are saved in one transaction. The new club is always `PENDING`; an
-`approvalStatus` in the body is ignored. Emails are trimmed and lowercased. Response `201`:
+The club and representative are saved in one transaction. The administrator checked the club, so
+it is `APPROVED` at once, with the administrator as reviewer; an `approvalStatus` in the body is
+ignored. Emails are trimmed and lowercased. The representative gets `mustChangePassword: true`: the
+administrator passes the temporary password on, and the representative must replace it before
+they can do anything else (see [auth.md](auth.md#temporary-passwords)). Response `201`:
 
 ```json
 {
-  "club": { "id": 2, "name": "VV Eindhoven Noord", "...": "...", "approvalStatus": "PENDING" },
-  "representative": { "id": 2, "name": "Jan de Vries", "email": "jan@vveindhovennoord.nl" }
+  "club": { "id": 2, "name": "VV Eindhoven Noord", "...": "...", "approvalStatus": "APPROVED" },
+  "representative": {
+    "id": 2,
+    "name": "Jan de Vries",
+    "email": "jan@vveindhovennoord.nl",
+    "mustChangePassword": true
+  }
 }
 ```
 
-### PUT /api/clubs/:id
+`POST /api/admin/clubs/:id/representatives` takes the `representative` object alone and adds one
+more representative (also with a temporary password) to an existing club.
 
-Send all club fields (the `club` object above). They replace the current details, so an optional
-field you leave out is cleared (`null`). The approval status cannot be set this way: the changed
-details have not been reviewed, so the club goes back to `PENDING` (and is hidden, with its
-activities) until an administrator approves it again. A rejected club can use this to try again.
+### PUT /api/me/club
+
+Send all club fields (the `club` object above). The club is the representative's own, taken from
+the token. The fields replace the current details, so an optional field you leave out is cleared
+(`null`). The change is visible at once: only activities are reviewed, not club details. The
+approval status and the blocked state cannot be set this way.
+
+### GET /api/me/club/activities
+
+The club's own activities of every status (`page`, `pageSize`, optional `approvalStatus`), so the
+club can see what is still waiting for review, needs changes or was rejected. Same shape as
+`GET /api/activities`; `reviewNote` holds the administrator's note (see
+[admin.md](admin.md#endpoints)). `?approvalStatus=NEEDS_CHANGES` lists what the club still has to
+fix; editing such an activity sends it back for review.
 
 ## Not part of this feature
 
-- **Logging in** with the representative's password. Until then, use `npm run token:dev`.
+- **A reason for rejecting a club** (activities have a `reviewNote`, see [admin.md](admin.md)).
+- **Removing a representative** or a club through the API.

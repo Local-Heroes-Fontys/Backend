@@ -4,7 +4,8 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { app } from '../src/app';
 import { prisma } from '../src/db/prisma';
 import type { Prisma } from '../src/generated/prisma/client';
-import { createRepresentativeToken } from '../src/services/auth.service';
+import { createParentToken, createRepresentativeToken } from '../src/services/auth.service';
+import { as } from './helpers/api';
 
 // These tests use the real test database (local_heroes_test), because what we want to prove
 // (saving, filtering, cascading deletes) happens in the database.
@@ -12,6 +13,9 @@ import { createRepresentativeToken } from '../src/services/auth.service';
 let sportId: number;
 let ownToken: string;
 let otherToken: string;
+// Reading the full list and the details needs a login (visitors get a preview, tested below).
+let parentId: number;
+let parentToken: string;
 
 function validBody(overrides: Record<string, unknown> = {}) {
   return {
@@ -68,13 +72,18 @@ async function createApprovedActivityAs(token: string, overrides: Record<string,
     data: { approvalStatus: 'APPROVED', reviewedAt: new Date() },
   });
   // Read back, because the approval also changes `updatedAt`.
-  const res = await request(app).get(`/api/activities/${created.id}`);
+  const res = await as(parentToken).get(`/api/activities/${created.id}`);
   expect(res.body.approvalStatus).toBe('APPROVED');
   return res.body;
 }
 
 beforeEach(async () => {
   // Start every test with empty tables. Children first, because of the foreign keys.
+  await prisma.interest.deleteMany();
+  await prisma.savedActivity.deleteMany();
+  await prisma.childFavouriteSport.deleteMany();
+  await prisma.child.deleteMany();
+  await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
   await prisma.activitySchedule.deleteMany();
   await prisma.activity.deleteMany();
@@ -85,6 +94,11 @@ beforeEach(async () => {
   sportId = (await prisma.sport.create({ data: { name: 'Voetbal' } })).id;
   ownToken = (await createClubWithRepresentative('OwnClub')).token;
   otherToken = (await createClubWithRepresentative('OtherClub')).token;
+  const parent = await prisma.parent.create({
+    data: { email: 'ouder@example.com', passwordHash: 'not-used-here' },
+  });
+  parentId = parent.id;
+  parentToken = createParentToken(parent.id);
 });
 
 afterAll(async () => {
@@ -254,7 +268,7 @@ describe('GET /api/activities', () => {
     await createApprovedActivityAs(ownToken, { name: 'Tieners', minAge: 11, maxAge: 15 });
 
     const names = async (age: number) =>
-      (await request(app).get(`/api/activities?age=${age}`)).body.data.map(
+      (await as(parentToken).get(`/api/activities?age=${age}`)).body.data.map(
         (a: { name: string }) => a.name,
       );
 
@@ -268,7 +282,7 @@ describe('GET /api/activities', () => {
     await createApprovedActivityAs(ownToken, { name: 'Voetbal' });
     await createApprovedActivityAs(ownToken, { name: 'Judoles', sportId: judo.id });
 
-    const res = await request(app).get(`/api/activities?sportId=${judo.id}`);
+    const res = await as(parentToken).get(`/api/activities?sportId=${judo.id}`);
 
     expect(res.body.data.map((a: { name: string }) => a.name)).toEqual(['Judoles']);
   });
@@ -278,7 +292,7 @@ describe('GET /api/activities', () => {
     await createApprovedActivityAs(ownToken, { name: 'Van OwnClub' });
     await createApprovedActivityAs(thirdToken, { name: 'Van ThirdClub' });
 
-    const res = await request(app).get(`/api/activities?clubId=${thirdClub.id}`);
+    const res = await as(parentToken).get(`/api/activities?clubId=${thirdClub.id}`);
 
     expect(res.body.data.map((a: { name: string }) => a.name)).toEqual(['Van ThirdClub']);
   });
@@ -288,7 +302,7 @@ describe('GET /api/activities', () => {
       await createApprovedActivityAs(ownToken, { name });
     }
 
-    const res = await request(app).get('/api/activities?page=2&pageSize=2');
+    const res = await as(parentToken).get('/api/activities?page=2&pageSize=2');
 
     expect(res.body.data.map((a: { name: string }) => a.name)).toEqual(['Drie']);
     expect(res.body.pagination).toEqual({ page: 2, pageSize: 2, total: 3, totalPages: 2 });
@@ -315,14 +329,156 @@ describe('GET /api/activities', () => {
       data: { approvalStatus: 'APPROVED', reviewedAt: new Date() },
     });
 
-    const res = await request(app).get('/api/activities');
+    const res = await as(parentToken).get('/api/activities');
 
     expect(res.body.data.map((a: { name: string }) => a.name)).toEqual(['Goedgekeurd']);
     expect(res.body.pagination.total).toBe(1);
   });
 
   it('returns 400 for an invalid age', async () => {
-    const res = await request(app).get('/api/activities?age=abc');
+    const res = await as(parentToken).get('/api/activities?age=abc');
+
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('GET /api/activities without an account (preview)', () => {
+  it('shows only the first two activities, with the total so the rest can be blurred', async () => {
+    for (const name of ['Een', 'Twee', 'Drie']) {
+      await createApprovedActivityAs(ownToken, { name });
+    }
+
+    // Also when the visitor asks for more: the preview size is fixed.
+    const res = await request(app).get('/api/activities?page=2&pageSize=50');
+
+    expect(res.status).toBe(200);
+    expect(res.body.preview).toBe(true);
+    expect(res.body.data.map((a: { name: string }) => a.name)).toEqual(['Een', 'Twee']);
+    expect(res.body.pagination).toEqual({ page: 1, pageSize: 2, total: 3, totalPages: 2 });
+  });
+
+  it('applies the filters to the preview too', async () => {
+    const judo = await prisma.sport.create({ data: { name: 'Judo' } });
+    await createApprovedActivityAs(ownToken, { name: 'Voetbal' });
+    await createApprovedActivityAs(ownToken, { name: 'Judoles', sportId: judo.id });
+
+    const res = await request(app).get(`/api/activities?sportId=${judo.id}`);
+
+    expect(res.body.data.map((a: { name: string }) => a.name)).toEqual(['Judoles']);
+    expect(res.body.pagination.total).toBe(1);
+  });
+
+  it('shows the whole list with preview false to any logged-in account', async () => {
+    for (const name of ['Een', 'Twee', 'Drie']) {
+      await createApprovedActivityAs(ownToken, { name });
+    }
+
+    for (const token of [parentToken, otherToken]) {
+      const res = await as(token).get('/api/activities');
+      expect(res.body.preview).toBe(false);
+      expect(res.body.data).toHaveLength(3);
+    }
+  });
+
+  it('returns 401 for an invalid token instead of quietly showing the preview', async () => {
+    const res = await as('not-a-token').get('/api/activities');
+
+    expect(res.status).toBe(401);
+  });
+
+  it('returns 403 for a blocked parent', async () => {
+    await prisma.parent.updateMany({ data: { blockedAt: new Date() } });
+
+    expect((await as(parentToken).get('/api/activities')).status).toBe(403);
+  });
+
+  it('asks a visitor to log in for the details', async () => {
+    const created = await createApprovedActivityAs(ownToken);
+
+    const res = await request(app).get(`/api/activities/${created.id}`);
+
+    expect(res.status).toBe(401);
+  });
+});
+
+describe('GET /api/activities?childId= (for one child)', () => {
+  // Born in January, so the child has had their birthday this year whatever today's month is.
+  async function createChild(age: number, favouriteSportIds: number[] = [], parent = parentId) {
+    const child = await prisma.child.create({
+      data: {
+        parentId: parent,
+        birthYear: new Date().getFullYear() - age,
+        birthMonth: 1,
+        favouriteSports: { create: favouriteSportIds.map((id) => ({ sportId: id })) },
+      },
+    });
+    return child.id;
+  }
+
+  async function names(query: string) {
+    const res = await as(parentToken).get(`/api/activities?${query}`);
+    expect(res.status).toBe(200);
+    return res.body.data.map((a: { name: string }) => a.name);
+  }
+
+  it("filters on the child's age and favourite sports", async () => {
+    const judo = await prisma.sport.create({ data: { name: 'Judo' } });
+    const tennis = await prisma.sport.create({ data: { name: 'Tennis' } });
+    await createApprovedActivityAs(ownToken, { name: 'Voetbal 8-10' });
+    await createApprovedActivityAs(ownToken, { name: 'Judo 8-10', sportId: judo.id });
+    await createApprovedActivityAs(ownToken, { name: 'Tennis 8-10', sportId: tennis.id });
+    await createApprovedActivityAs(ownToken, {
+      name: 'Judo 12-14',
+      sportId: judo.id,
+      minAge: 12,
+      maxAge: 14,
+    });
+    const childId = await createChild(9, [judo.id, tennis.id]);
+
+    expect(await names(`childId=${childId}`)).toEqual(['Judo 8-10', 'Tennis 8-10']);
+  });
+
+  it('shows every sport for a child without favourites', async () => {
+    const judo = await prisma.sport.create({ data: { name: 'Judo' } });
+    await createApprovedActivityAs(ownToken, { name: 'Voetbal' });
+    await createApprovedActivityAs(ownToken, { name: 'Judoles', sportId: judo.id });
+    const childId = await createChild(9);
+
+    expect(await names(`childId=${childId}`)).toEqual(['Voetbal', 'Judoles']);
+  });
+
+  it('lets a chosen sport win over the favourites', async () => {
+    const judo = await prisma.sport.create({ data: { name: 'Judo' } });
+    await createApprovedActivityAs(ownToken, { name: 'Voetbal' });
+    await createApprovedActivityAs(ownToken, { name: 'Judoles', sportId: judo.id });
+    const childId = await createChild(9, [judo.id]);
+
+    expect(await names(`childId=${childId}&sportId=${sportId}`)).toEqual(['Voetbal']);
+  });
+
+  it("returns 404 for another parent's child", async () => {
+    const other = await prisma.parent.create({
+      data: { email: 'andere@example.com', passwordHash: 'not-used-here' },
+    });
+    const childId = await createChild(9, [], other.id);
+
+    const res = await as(parentToken).get(`/api/activities?childId=${childId}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe('Child not found');
+  });
+
+  it('returns 401 for a visitor or a club representative', async () => {
+    const childId = await createChild(9);
+
+    expect((await request(app).get(`/api/activities?childId=${childId}`)).status).toBe(401);
+    expect((await as(ownToken).get(`/api/activities?childId=${childId}`)).status).toBe(401);
+  });
+
+  it('returns 400 when childId and age are combined', async () => {
+    const childId = await createChild(9);
+
+    const res = await as(parentToken).get(`/api/activities?childId=${childId}&age=9`);
 
     expect(res.status).toBe(400);
   });
@@ -332,7 +488,7 @@ describe('GET /api/activities/:id', () => {
   it('returns the details with sport, club contact and costs', async () => {
     const created = await createApprovedActivityAs(ownToken);
 
-    const res = await request(app).get(`/api/activities/${created.id}`);
+    const res = await as(parentToken).get(`/api/activities/${created.id}`);
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(created);
@@ -349,13 +505,13 @@ describe('GET /api/activities/:id', () => {
   it('returns 404 for an activity that is not approved yet', async () => {
     const created = await createActivityAs(ownToken);
 
-    const res = await request(app).get(`/api/activities/${created.id}`);
+    const res = await as(parentToken).get(`/api/activities/${created.id}`);
 
     expect(res.status).toBe(404);
   });
 
   it('returns 404 for an unknown id', async () => {
-    const res = await request(app).get('/api/activities/999999');
+    const res = await as(parentToken).get('/api/activities/999999');
 
     expect(res.status).toBe(404);
   });
@@ -472,7 +628,7 @@ describe('PUT /api/activities/:id', () => {
       reviewedAt: null,
       reviewedById: null,
     });
-    expect((await request(app).get(`/api/activities/${created.id}`)).status).toBe(404);
+    expect((await as(parentToken).get(`/api/activities/${created.id}`)).status).toBe(404);
   });
 
   it('leaves the activity unchanged when the input is invalid', async () => {
@@ -484,7 +640,7 @@ describe('PUT /api/activities/:id', () => {
       .send(validBody({ name: 'Nieuwe naam', costItems: [{ type: 'Overig', amount: '-1' }] }));
 
     expect(res.status).toBe(400);
-    expect((await request(app).get(`/api/activities/${created.id}`)).body).toEqual(created);
+    expect((await as(parentToken).get(`/api/activities/${created.id}`)).body).toEqual(created);
   });
 
   it("returns 403 for another club's activity and changes nothing", async () => {
@@ -496,7 +652,9 @@ describe('PUT /api/activities/:id', () => {
       .send(validBody({ name: 'Overgenomen' }));
 
     expect(res.status).toBe(403);
-    expect((await request(app).get(`/api/activities/${created.id}`)).body.name).toBe(created.name);
+    expect((await as(parentToken).get(`/api/activities/${created.id}`)).body.name).toBe(
+      created.name,
+    );
   });
 });
 

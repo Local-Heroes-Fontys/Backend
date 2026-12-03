@@ -1,6 +1,6 @@
 import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
-import { activityInclude } from './activities.repository';
+import { activityInclude, visibleToParentsWhere } from './activities.repository';
 
 // EN: Every query returns the saved entry with the full activity, so the service can build the
 // same activity response as GET /activities.
@@ -44,11 +44,14 @@ export async function removeSavedActivity(childId: number, activityId: number): 
   return count === 1;
 }
 
-// EN: Newest first. activityId breaks ties, so the order is the same every time.
+// EN: Newest first. activityId breaks ties, so the order is the same every time. Only activities
+// parents may see: one that is being reviewed again is left out until it is approved.
 // NL: Nieuwste eerst. Bij dezelfde tijd beslist activityId, zodat de volgorde altijd gelijk is.
+// Alleen activiteiten die ouders mogen zien: een activiteit die opnieuw wordt beoordeeld, ontbreekt
+// tot die is goedgekeurd.
 export function findSavedActivities(childId: number) {
   return prisma.savedActivity.findMany({
-    where: { childId },
+    where: { childId, activity: visibleToParentsWhere },
     include: savedActivityInclude,
     orderBy: [{ savedAt: 'desc' }, { activityId: 'asc' }],
   });

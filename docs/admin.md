@@ -1,34 +1,49 @@
-# Administrators: reviewing clubs and activities
+# Administrators: reviewing activities and blocking accounts
 
-Administrators decide what parents get to see. Every new club and every new activity starts as
-`PENDING`; an administrator approves (`APPROVED`) or rejects (`REJECTED`) it.
+Administrators decide what parents get to see. They create the club accounts (an administrator's
+club is `APPROVED` at once, see [clubs.md](clubs.md)). Every new **activity** starts as `PENDING`,
+and so does every changed activity; an administrator approves (`APPROVED`), rejects (`REJECTED`)
+or sends it back with a note (`NEEDS_CHANGES`, see [Endpoints](#endpoints)). Until it is approved
+parents don't see it.
+
+A club edits its own details (`PUT /api/me/club`) **without review**: the change is online at once.
+Administrators also manage the **sports** list and the **funds** (see
+[activities.md](activities.md#managing-sports-administrators) and [funds.md](funds.md)).
+Separately from reviewing, an administrator can **block** a parent or a whole club when needed (see
+[Blocking](#blocking)).
 
 ## What parents see
 
 The public endpoints (`/api/clubs`, `/api/activities`) only show:
 
-- clubs that are `APPROVED`;
-- activities that are `APPROVED` **and** belong to an `APPROVED` club.
+- clubs that are `APPROVED` and not blocked;
+- activities that are `APPROVED` **and** belong to such a club.
 
 Anything else is left out of the lists and is a `404` on the detail endpoints, as if it doesn't
-exist. So approving an activity of a club that is still pending does not publish it yet: it appears
-as soon as the club is approved too.
+exist. The same rule applies to parents' saved activities and interests (`visibleToParentsWhere`
+in `activities.repository.ts`).
 
-When a club representative changes their club (`PUT /api/clubs/:id`) or an activity
-(`PUT /api/activities/:id`), it goes back to `PENDING`, because the new content has not been
-reviewed. Changing a club therefore hides its activities until the club is approved again.
+When a club representative changes an activity (`PUT /api/activities/:id`), it goes back to
+`PENDING`, because the new content has not been reviewed: it is hidden until an administrator
+approves it again.
+
+**The club's approval status is kept but not used in the normal flow.** Clubs are created
+`APPROVED` and nothing sends a club back to `PENDING`. The column and
+`PUT /api/admin/clubs/:id/approval-status` stay, so an administrator can still reject a club; to take
+a club offline, blocking is the intended tool.
 
 ## The data
 
 ```text
 Administrator 0..1 ──── * SportsClub   (reviewedById)
-Administrator 0..1 ──── * Activity     (reviewedById)
+Administrator 0..1 ──── * Activity     (reviewedById, reviewNote)
 ```
 
 | Table / column                      | Notes                                                                      |
 | ----------------------------------- | -------------------------------------------------------------------------- |
 | `administrators`                    | `name`, unique `email`, `passwordHash` (scrypt, the same as other users)   |
-| `approvalStatus` (clubs/activities) | `PENDING`, `APPROVED` or `REJECTED`                                        |
+| `approvalStatus` (clubs/activities) | `PENDING`, `APPROVED`, `REJECTED`; activities also `NEEDS_CHANGES`         |
+| `reviewNote` (activities)           | The note to the club; see "Needs changes" below                            |
 | `reviewedById`                      | The ERD's `approved_by`: who made the last decision, approve **or** reject |
 | `reviewedAt`                        | When that decision was made                                                |
 
@@ -53,11 +68,8 @@ adds `beheerder@localheroes.nl`.
 
 ## Logging in
 
-There is no login endpoint yet (the same as for club representatives). Get a token with:
-
-```bash
-npm run token:dev -- beheerder@localheroes.nl
-```
+`POST /api/auth/login` with email and password, like every account (see [auth.md](auth.md)). Locally,
+`npm run token:dev -- beheerder@localheroes.nl` prints a token without the password.
 
 Tokens carry a role. An administrator's token is refused on the representative endpoints, and a
 representative's token is refused on `/api/admin`, so a club can never approve itself. The
@@ -71,11 +83,14 @@ All of these need `Authorization: Bearer <administrator token>`.
 | Method | URL                                         | What                          | Success |
 | ------ | ------------------------------------------- | ----------------------------- | ------- |
 | GET    | `/api/admin/clubs`                          | Clubs of every status         | 200     |
-| GET    | `/api/admin/clubs/:id`                      | Any club                      | 200     |
+| GET    | `/api/admin/clubs/:id`                      | Any club, also a blocked one  | 200     |
 | PUT    | `/api/admin/clubs/:id/approval-status`      | Approve or reject a club      | 200     |
+| PUT    | `/api/admin/clubs/:id/blocked`              | Block or unblock a club       | 200     |
 | GET    | `/api/admin/activities`                     | Activities of every status    | 200     |
 | GET    | `/api/admin/activities/:id`                 | Any activity                  | 200     |
 | PUT    | `/api/admin/activities/:id/approval-status` | Approve or reject an activity | 200     |
+| GET    | `/api/admin/parents`                        | Parent accounts               | 200     |
+| PUT    | `/api/admin/parents/:id/blocked`            | Block or unblock a parent     | 200     |
 
 Administrators also manage the funds (financial help) under `/api/admin/funds`; see
 [funds.md](funds.md).
@@ -94,14 +109,63 @@ responses look exactly like the public ones (see [clubs.md](clubs.md) and
 { "approvalStatus": "APPROVED" }
 ```
 
-or `"REJECTED"`. `PENDING` is refused: something only goes back to `PENDING` when the club changes
-it. An administrator can change an earlier decision at any time, for example reject an approved
-club to take it offline. The response is the updated club or activity.
+or `"REJECTED"`. `PENDING` is refused: an activity only goes back to `PENDING` when the club
+changes it. An administrator can change an earlier decision at any time. The response is the
+updated club or activity.
+
+**Needs changes (activities only).** BPMN v3, process 4: instead of approving or rejecting, the
+administrator writes what the club must change and sends the activity back:
+
+```json
+{ "approvalStatus": "NEEDS_CHANGES", "reviewNote": "Vul ook de kosten voor kleding in." }
+```
+
+| Decision        | `reviewNote`                                    |
+| --------------- | ----------------------------------------------- |
+| `APPROVED`      | not allowed (`400`); an earlier note is removed |
+| `REJECTED`      | optional, e.g. why it doesn't fit the platform  |
+| `NEEDS_CHANGES` | required, 3 to 1000 characters (`400` without)  |
+
+The note is trimmed; a blank note counts as none. A new decision replaces the old note. The club
+sees `approvalStatus` and `reviewNote` on its own activities (`GET /api/me/club/activities`,
+`?approvalStatus=NEEDS_CHANGES` lists what it still has to fix). Parents don't see the activity.
+When the club edits it (`PUT /api/activities/:id`), it goes back to `PENDING` and the note is
+cleared: that is how the club "sends it again". `?approvalStatus=NEEDS_CHANGES` works in the admin
+list too.
+
+`NEEDS_CHANGES` is refused for clubs (`400`; also a CHECK constraint): club details are not reviewed.
+The database also refuses `NEEDS_CHANGES` without a note, and a note on a `PENDING` or `APPROVED`
+activity (`*_bpmn_v3_children_contact_review`).
+
+## Blocking
+
+Blocking is not part of reviewing: it is for accounts that misbehave (spam, fake clubs, abuse).
+Body for both `PUT .../blocked` endpoints:
+
+```json
+{ "blocked": true }
+```
+
+`{ "blocked": false }` unblocks. The response is the updated club (with `"blocked": true`) or
+parent (`{ id, email, createdAt, blocked }`, never children or a password hash). Nothing is
+deleted, so unblocking restores everything exactly as it was. Blocking twice keeps the first
+`blockedAt` date.
+
+| Blocked | Effect                                                                                    |
+| ------- | ----------------------------------------------------------------------------------------- |
+| Parent  | Login gives `403` (only after the right password; a wrong one is still `401`). Tokens     |
+|         | already issued stop working at once (`403` on `/api/me/...` and `/api/auth/me`). Clubs no |
+|         | longer see the parent's interests.                                                        |
+| Club    | All its representatives get `403` at login and with their tokens. The club and all its    |
+|         | activities disappear from the website, from saved activities and from interests; parents  |
+|         | can't show new interest. Administrators still see the club.                               |
+
+Representatives are blocked through their club, not one by one: a club that misbehaves is the
+case we need, and it keeps one switch per club.
+
+`GET /api/admin/parents` lists parent accounts (`page`, `pageSize`), newest first, and takes
+`email` (part of the address, case ignored) and `blocked` (`true`/`false`) to search.
 
 ## Not part of this feature
 
-- **A reason for rejecting**, so the club knows what to change.
-- **Showing a club its own pending or rejected items.** The public endpoints hide them, also from
-  the club itself; the club does get the item back from its own `POST`/`PUT`. A "my club" endpoint
-  for representatives can show everything of their own club later.
-- **Logging in** with the administrator's password. Until then, use `npm run token:dev`.
+- **Removing clubs or representatives**: the administrator can create them, not delete them yet.

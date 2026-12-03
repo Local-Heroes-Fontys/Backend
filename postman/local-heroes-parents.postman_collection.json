@@ -1,25 +1,15 @@
 {
   "info": {
     "name": "Local Heroes – Parents",
-    "description": "Requests for parent registration (POST /api/parents).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run dev`\n\nNo token is needed: registration is public. Run the requests from top to bottom: \"Register parent\" makes a fresh email and saves it in `email`, which \"Register the same email again\" uses.",
+    "description": "A parent signs up and manages their profile, children and saved activities under /api/me, and does the Jeugdfonds questionnaire (see docs/parents-and-children.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Fill in `activityId` with an APPROVED activity (activities collection, then approve it as administrator) and `sportId` with a sport id from GET /api/sports.\n\nRun from top to bottom: \"Sign up\" saves `parentToken`, \"Add child\" saves `childId`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:3000/api"
-    },
-    {
-      "key": "email",
-      "value": "ouder@example.com"
-    }
-  ],
   "item": [
     {
-      "name": "Parents – happy path",
+      "name": "Children – happy path",
       "item": [
         {
-          "name": "Register parent",
+          "name": "Sign up as a parent",
           "event": [
             {
               "listen": "prerequest",
@@ -34,9 +24,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                  "const body = pm.response.json();",
-                  "pm.test('Returns id and email only', () => pm.expect(body).to.have.all.keys('id', 'email'));",
-                  "pm.test('Email is saved in lowercase', () => pm.expect(body.email).to.eql(pm.collectionVariables.get('email')));"
+                  "pm.test('Is a parent', () => pm.expect(pm.response.json().account.role).to.eql('parent'));",
+                  "pm.collectionVariables.set('parentToken', pm.response.json().token);"
                 ]
               }
             }
@@ -52,112 +41,321 @@
                 "value": "application/json"
               }
             ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/parents/signup",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "parents", "signup"]
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"  {{email}}  \",\n  \"password\": \"geheim123\"\n}"
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"een-goed-wachtwoord\",\n  \"name\": \"Robin de Vries\",\n  \"phone\": \"06 1234 5678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Add child",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('childId', pm.response.json().id);",
+                  "pm.test('Has an age', () => pm.expect(pm.response.json().age).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
             },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/parents",
+              "raw": "{{baseUrl}}/me/children",
               "host": ["{{baseUrl}}"],
-              "path": ["parents"]
+              "path": ["me", "children"]
             },
-            "description": "Sends the email with spaces around it; the response shows it trimmed. Saves a fresh email in `email` first, so this can be run more than once."
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sam\",\n  \"birthYear\": 2017,\n  \"birthMonth\": 3,\n  \"favouriteSportIds\": [\n    {{sportId}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Add child without a name or favourite sports",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 201', () => pm.response.to.have.status(201));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/children",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"birthYear\": 2019,\n  \"birthMonth\": 11\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List my children",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children"]
+            }
+          }
+        },
+        {
+          "name": "Get child",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children/{{childId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children", "{{childId}}"]
+            }
+          }
+        },
+        {
+          "name": "Update child (replaces the favourite sports)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/children/{{childId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children", "{{childId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Alex\",\n  \"birthYear\": 2017,\n  \"birthMonth\": 3,\n  \"favouriteSportIds\": [\n    {{sportId}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Activities for this child (age + favourite sports)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Not a preview', () => pm.expect(pm.response.json().preview).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/activities?childId={{childId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["activities"],
+              "query": [
+                {
+                  "key": "childId",
+                  "value": "{{childId}}"
+                }
+              ]
+            }
           }
         }
       ]
     },
     {
-      "name": "Parents – errors",
+      "name": "Profile (contact details for clubs)",
       "item": [
         {
-          "name": "Register the same email again (409)",
+          "name": "Get my profile",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('Status is 409', () => pm.response.to.have.status(409));"]
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
               }
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "GET",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
             },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"geheim123\"\n}"
-            },
+            "header": [],
             "url": {
-              "raw": "{{baseUrl}}/parents",
+              "raw": "{{baseUrl}}/me/profile",
               "host": ["{{baseUrl}}"],
-              "path": ["parents"]
-            },
-            "description": "Uses the email from \"Register parent\", so run that one first."
-          }
-        },
-        {
-          "name": "Invalid email and short password (400)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
-                  "const fields = pm.response.json().error.details.map((d) => d.field);",
-                  "pm.test('Reports both fields', () => pm.expect(fields).to.include.members(['email', 'password']));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"kort\"\n}"
-            },
-            "url": {
-              "raw": "{{baseUrl}}/parents",
-              "host": ["{{baseUrl}}"],
-              "path": ["parents"]
+              "path": ["me", "profile"]
             }
           }
         },
         {
-          "name": "Password of only spaces (400)",
+          "name": "Update my profile",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 400', () => pm.response.to.have.status(400));",
-                  "pm.test('Explains the password problem', () => pm.expect(pm.response.json().error.details).to.deep.include({ field: 'password', message: 'Password cannot be only spaces' }));"
-                ]
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
               }
             }
           ],
           "request": {
-            "method": "POST",
+            "method": "PUT",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [
               {
@@ -165,18 +363,648 @@
                 "value": "application/json"
               }
             ],
+            "url": {
+              "raw": "{{baseUrl}}/me/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "profile"]
+            },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"spaties@example.com\",\n  \"password\": \"          \"\n}"
+              "raw": "{\n  \"name\": \"Robin de Vries\",\n  \"phone\": \"040 123 4567\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
+            "description": "Both fields are optional; a field you leave out is cleared. The club sees them when you show interest."
+          }
+        },
+        {
+          "name": "Update with an invalid phone number (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
-              "raw": "{{baseUrl}}/parents",
+              "raw": "{{baseUrl}}/me/profile",
               "host": ["{{baseUrl}}"],
-              "path": ["parents"]
+              "path": ["me", "profile"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"bel mij\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             }
           }
         }
       ]
+    },
+    {
+      "name": "Jeugdfonds questionnaire",
+      "item": [
+        {
+          "name": "Get the questions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
+            }
+          }
+        },
+        {
+          "name": "Submit answers (eligible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Eligible', () => pm.expect(pm.response.json().eligible).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": {\n    \"livesInEindhoven\": true,\n    \"childAgeInRange\": true,\n    \"lowIncome\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The questions are placeholders until the real Jeugdfonds criteria are known. Nothing is stored."
+          }
+        },
+        {
+          "name": "Submit answers (not eligible)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Not eligible', () => pm.expect(pm.response.json().eligible).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": {\n    \"livesInEindhoven\": true,\n    \"childAgeInRange\": true,\n    \"lowIncome\": false\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Submit without answering everything (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answers\": {\n    \"livesInEindhoven\": true\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Questions without a token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/eligibility-questionnaire",
+              "host": ["{{baseUrl}}"],
+              "path": ["eligibility-questionnaire"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Saved activities",
+      "item": [
+        {
+          "name": "Save activity for child",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 201', () => pm.response.to.have.status(201));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children/{{childId}}/saved-activities/{{activityId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children", "{{childId}}", "saved-activities", "{{activityId}}"]
+            }
+          }
+        },
+        {
+          "name": "Save it again (200)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children/{{childId}}/saved-activities/{{activityId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children", "{{childId}}", "saved-activities", "{{activityId}}"]
+            }
+          }
+        },
+        {
+          "name": "List saved activities",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children/{{childId}}/saved-activities",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children", "{{childId}}", "saved-activities"]
+            }
+          }
+        },
+        {
+          "name": "Remove saved activity",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 204', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children/{{childId}}/saved-activities/{{activityId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children", "{{childId}}", "saved-activities", "{{activityId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Errors",
+      "item": [
+        {
+          "name": "List children without a token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children"]
+            }
+          }
+        },
+        {
+          "name": "List children with a representative's token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children"]
+            },
+            "description": "Needs `token` from the auth collection."
+          }
+        },
+        {
+          "name": "Add child older than 18 (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/children",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"birthYear\": 1990,\n  \"birthMonth\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Add child without a birth month (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/children",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"birthYear\": 2017\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get unknown child (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children/999999",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children", "999999"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Clean up",
+      "item": [
+        {
+          "name": "Delete child",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 204', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/children/{{childId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children", "{{childId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api"
+    },
+    {
+      "key": "email",
+      "value": "ouder@example.com"
+    },
+    {
+      "key": "parentToken",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "childId",
+      "value": "1"
+    },
+    {
+      "key": "activityId",
+      "value": "1"
+    },
+    {
+      "key": "sportId",
+      "value": "1"
     }
   ]
 }

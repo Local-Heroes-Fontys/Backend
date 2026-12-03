@@ -2,16 +2,17 @@ import { Router } from 'express';
 
 import * as interestsController from '../controllers/interests.controller';
 import { requireClubRepresentative } from '../middleware/requireClubRepresentative';
+import { requireParent } from '../middleware/requireParent';
 
-// A parent's own interests. mergeParams: makes `:parentId` from routes/index.ts available here.
-// No login yet: the parent comes from the URL, like for children.
-export const parentInterestRoutes = Router({ mergeParams: true });
+// Mounted at /api/me/interests: the logged-in parent's own interests.
+export const parentInterestRoutes = Router();
 
+parentInterestRoutes.use(requireParent);
 parentInterestRoutes.get('/', interestsController.listParentInterests);
 parentInterestRoutes.post('/', interestsController.createInterest);
 parentInterestRoutes.delete('/:id', interestsController.deleteInterest);
 
-// The interests in the activities of the logged-in representative's club.
+// Mounted at /api/me/club/interests: the interests in the logged-in representative's club.
 export const clubInterestRoutes = Router();
 
 clubInterestRoutes.use(requireClubRepresentative);

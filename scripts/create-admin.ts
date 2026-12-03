@@ -28,11 +28,17 @@ async function main() {
   }
   const { email, name, password } = parsed.data;
 
-  if (await prisma.administrator.findUnique({ where: { email } })) {
-    throw new Error(`An administrator with email ${email} already exists`);
+  // One email, one account: also refused when a parent or a club representative has this email.
+  if (await prisma.accountEmail.findUnique({ where: { email } })) {
+    throw new Error(`An account with email ${email} already exists`);
   }
   const administrator = await prisma.administrator.create({
-    data: { email, name, passwordHash: await hashPassword(password) },
+    data: {
+      email,
+      name,
+      passwordHash: await hashPassword(password),
+      accountEmail: { create: { email } },
+    },
   });
   console.log(`Created administrator ${administrator.id} (${administrator.email})`);
 }

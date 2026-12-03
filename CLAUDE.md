@@ -10,11 +10,17 @@ and clubs nearby, see what an activity really costs, and find financial help whe
 barrier (the frontend's tagline: _"Sport ontdekken. Kosten bekijken. Hulp vinden."_). Browsing works
 without an account.
 
-Two kinds of users have accounts:
+Three kinds of users have accounts (see `docs/auth.md`):
 
-- **Parents** register, add their children (only a birth year, optionally a name) and save
-  activities per child.
-- **Club representatives** register their sports club and manage the club's activities and costs.
+- **Parents** sign up (optionally with a name and phone for clubs), add their children (birth year
+  and month, optional name and favourite sports), save activities per child, show interest in
+  activities and do the Jeugdfonds eligibility questionnaire. Visitors without an account see a
+  preview of two activities.
+- **Club representatives** get an account from an administrator and manage their club's details,
+  activities and costs, and follow up on interests.
+- **Administrators** create club accounts, approve or reject new and changed activities (a changed
+  one is hidden until re-approved), block parents or whole clubs when needed and manage the funds.
+  Clubs edit their own details without review.
 
 This repo is the **REST API**. The React + Vite frontend lives in the sibling repo
 `../Frontend` (organisation `Local-Heroes-Fontys` on GitHub). It is a Fontys group project, so
@@ -28,17 +34,12 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
 - **Done (on `dev`):**
   - Project setup: Express 5 + TypeScript, Prisma 7 + MySQL 8.4 in Docker, Zod, Vitest, ESLint,
     Prettier, Postman collections (`postman/`).
-  - Sports: fixed list from the seed, `GET /api/sports`.
+  - Sports: `GET /api/sports` (managed by administrators since the review branch, see below).
   - Activities (the reference feature): public list with filters and pagination, CRUD for club
     representatives, cost items, DB CHECK constraints. See `docs/activities.md`.
-  - Clubs and representatives: club registration with first representative, list/get, update by
-    own representative; approval status stored but not enforced. See `docs/clubs.md`.
-  - Parents: registration (`POST /api/parents`).
-  - Children: CRUD under `/api/parents/:parentId/children`.
+  - Clubs and representatives: list/get, approval status. See `docs/clubs.md`.
+  - Children and saved activities per child. See `docs/parents-and-children.md`.
   - Shared password hashing (scrypt) in `password.service.ts`.
-  - Saved activities per child: `GET`, `PUT` (201 first save, 200 again) and `DELETE` under
-    `.../children/:childId/saved-activities`. See `docs/parents-and-children.md`.
-- **In review (`Administrator-introduction`):**
   - Administrators: review (approve/reject) clubs and activities under `/api/admin`; parents only
     see approved activities of approved clubs. See `docs/admin.md`.
   - Schema aligned with the stakeholder ERD (Dec 2026): activities have 1+ weekly time slots
@@ -47,12 +48,38 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
   - Interests: parents show interest in an activity, clubs follow up with a status. See
     `docs/interests.md`.
   - Funds (financial help): public list, managed by administrators. See `docs/funds.md`.
+- **In review (`LogIn-endpoints-and-Workflow-allignment`):**
+  - Login for all three roles and parent sign-up under `/api/auth`, `GET /api/auth/me`, password
+    change. See `docs/auth.md`.
+  - Only administrators create clubs (`POST /api/admin/clubs`, APPROVED at once) and add
+    representatives, with a temporary password the representative must change first. The public
+    `POST /api/clubs` is gone.
+  - The logged-in account's own data moved to `/api/me/...` (children, saved activities,
+    interests, own club, own club's activities and interests); the owner comes from the token.
+    `/api/parents/...`, `POST /api/parents`, `PUT /api/clubs/:id` and `/api/interests` are gone.
+  - Parents never see unapproved content: saving or listing a pending activity is hidden too.
+  - Club details are no longer reviewed (`PUT /api/me/club` is online at once); the club approval
+    status is kept but unused.
+  - BPMN v3 (Dec 2026): visitors get a 2-activity preview and need a login for details; children
+    have a birth month and favourite sports and `GET /api/activities?childId=` filters for one
+    child; parents have an optional name/phone (`/api/me/profile`) that clubs see on interests;
+    the Jeugdfonds questionnaire (`/api/eligibility-questionnaire`, placeholder questions, nothing
+    stored); administrators can answer `NEEDS_CHANGES` with a `reviewNote`.
+  - Administrators block/unblock parents and whole clubs (`PUT /api/admin/{parents,clubs}/:id/blocked`,
+    `GET /api/admin/parents`). See `docs/admin.md#blocking`.
+  - One login for every role (`POST /api/auth/login`, no role to choose; the per-role login URLs
+    are gone). An email belongs to one account only: `account_emails` has every account's email as
+    primary key, written with each new account (`registerEmail()` in `accounts.repository.ts`).
+    See `docs/auth.md#one-email-one-account`.
+  - Administrators manage the sports (`/api/admin/sports`; a sport in use can't be deleted). The
+    seed only fills an empty sports table. See `docs/activities.md#managing-sports-administrators`.
 - **Not built yet (known gaps):**
-  - **No login endpoints.** Club representatives and administrators use a JWT from
-    `npm run token:dev`. Parents have no auth at all: the `parentId` comes from the URL, so anyone
-    can call the parent/child/interest routes. When parent login is added, every
-    `/parents/:parentId/...` route must check that the logged-in parent is that parent.
+  - No rate limiting on the login endpoints; no logout/token revocation; no forgotten-password
+    flow (needs email).
   - No email notifications (e.g. to a club when a new interest arrives).
+  - BPMN v3 gaps: keeping the old version of an edited activity (and restoring it on decline), the
+    privacy statement at sign-up, notifications (processes 3-6, incl. the club's update to
+    interested parents), and the real Jeugdfonds questions.
   - No CI pipeline: run the checks below yourself before opening a PR.
 
 ## Tech stack (decided)
@@ -78,7 +105,8 @@ src/
   routes/ -> controllers/ -> services/ -> repositories/ -> Prisma -> MySQL
   validators/   Zod schemas for body, query and URL params
   types/        Repository input types and response DTOs
-  middleware/   errorHandler, notFound, requireClubRepresentative
+  middleware/   errorHandler, notFound, requireParent, requireClubRepresentative,
+                requireAdministrator, requireAccount (+ optionalAccount)
   errors/       AppError (expected errors with a status code)
   config/env.ts Validated environment variables
   generated/    Prisma Client (not in git; `npm install` or `npx prisma generate` recreates it)
@@ -95,15 +123,18 @@ Files are named `<feature>.<layer>.ts` with the feature in plural camelCase
    tests) import `prisma`. Services never touch `req`/`res`. Controllers contain no business rules.
 2. **Validate all input in the controller** with a Zod schema's `.parse()`: body, query and URL
    params (`z.coerce.number().int().positive()` for ids). Reuse existing schemas
-   (`common.validator.ts`, `parentIdParamsSchema`, `passwordSchema`, `emailSchema`) instead of
+   (`common.validator.ts`, `idParamsSchema`, `passwordSchema`, `emailSchema`) instead of
    writing the same rule again.
 3. **Expected errors are `AppError(status, message)`**; `errorHandler` turns them (and `ZodError`)
    into `{ "error": { "message", "details"? } }`. Never send internal error details to the client.
    API messages are in English.
 4. **Never send Prisma records to the client.** Map them to a DTO in the service
    (`toXResponse()`); DTO types live in `src/types/`. A password hash never leaves the server.
-5. **Ownership goes in the query's `where`** (`{ id, clubId }`, `{ id, parentId }`) so the check and
-   the write are one operation. The club comes from the database via the token, never from the
+5. **Ownership comes from the token.** The logged-in account's own data is under `/api/me`; use
+   `getParent(req)` / `getClubRepresentative(req)`, never an owner id from the URL or body. Put the
+   owner in the query's `where` (`{ id, clubId }`, `{ id, parentId }`) so the check and the write
+   are one operation. Every non-public route has a `require*` middleware. The club comes from the
+   database via the token, never from the
    body. Someone else's **child** gives 404 (don't reveal it exists); someone else's **club or
    activity** (public data) gives 403.
 6. **Status codes and shapes are consistent:** 201 when something is created, 200 for reads and
@@ -111,15 +142,21 @@ Files are named `<feature>.<layer>.ts` with the feature in plural camelCase
    `{ data, pagination }` (`PaginatedResponse`, `page`/`pageSize` from `paginationQuerySchema`).
 7. **Money is exact:** `DECIMAL` in MySQL, a string like `"32.50"` in JSON, never JavaScript number
    arithmetic on amounts. Cost items are never summed into one total.
-8. **Store as little as possible about children:** birth year only, name optional. `null` means
+8. **Store as little as possible about children:** birth year and month (never the day), name
+   and favourite sports optional. Send a club the age, not the birth month, and never the
+   favourite sports. `null` means
    "not shared"; blank strings become `null`. Deleting a parent cascades to children and their
    saved activities.
-9. **Passwords** only through `password.service.ts`; emails are trimmed and lowercased.
+9. **Passwords** only through `password.service.ts`; emails are trimmed and lowercased. **One email,
+   one account** across all roles: create every account with `registerEmail()` from
+   `accounts.repository.ts`, so its email lands in `account_emails` in the same write.
 10. **Unique constraints are the final check** for races: catch Prisma `P2002` in the repository and
     turn it into a 409 or the existing row. `P2025` = record not found.
 11. **Schema changes** always go through `npm run db:migrate -- --name <change>`; commit the new
     migration folder and never edit one that is already on `dev`. Rules Prisma can't express go in
-    hand-written CHECK constraints (`--create-only`).
+    hand-written CHECK constraints (`--create-only`). Never create or rename a migration folder by
+    hand: Prisma names it with the current time, and migrations run in name order, so a made-up
+    (e.g. future) timestamp makes a teammate's newer migration run before it.
 12. **Every feature has tests** against the real test database, covering the happy path,
     validation (400), not found (404) and who may do what (401/403/404). Add every new table to
     the `beforeEach` cleanup of the tests that create its rows (child tables first).
@@ -148,6 +185,8 @@ See `docs/contributing.md` for the review checklist.
   data in tests and seeds; secrets only in `.env`, never in the repo.
 - Keep `docs/` in step with the code: a new or changed endpoint updates its feature doc,
   `docs/api-overview.md`, and the Postman collection; a merged feature updates **Status** above.
+- A changed response or request shape also needs the Frontend (`../Frontend`) updated: its types
+  mirror these DTOs. See `../Frontend/docs/adding-a-feature.md#when-a-backend-endpoint-changes`.
 
 ## Docs index
 
@@ -155,10 +194,11 @@ See `docs/contributing.md` for the review checklist.
 - `docs/api-overview.md` – every endpoint on one page, with who may call it
 - `docs/activities.md` – activities, sports and cost items; the reference feature and how to copy it
 - `docs/clubs.md` – sports clubs, club representatives, passwords
-- `docs/parents-and-children.md` – parent registration, children, saved activities
+- `docs/parents-and-children.md` – parent profile, children, saved activities, Jeugdfonds questionnaire
 - `docs/interests.md` – parents showing interest in an activity, clubs following up
 - `docs/funds.md` – financial help (funds), managed by administrators
-- `docs/admin.md` – administrators, reviewing clubs and activities
+- `docs/admin.md` – administrators, reviewing activities, blocking accounts
+- `docs/auth.md` – accounts, login, temporary passwords, who may do what
 - `docs/testing.md` – test setup, test types, what each feature must test, common problems
 - `docs/contributing.md` – branches, PRs, review checklist, mistakes we have seen in reviews
 - `README.md` – getting started, scripts, project structure

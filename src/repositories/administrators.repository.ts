@@ -6,6 +6,6 @@ export function findAdministratorById(id: number) {
   return prisma.administrator.findUnique({ where: { id } });
 }
 
-export function findAdministratorByEmail(email: string) {
-  return prisma.administrator.findUnique({ where: { email } });
+export async function updatePasswordHash(id: number, passwordHash: string): Promise<void> {
+  await prisma.administrator.update({ where: { id }, data: { passwordHash } });
 }

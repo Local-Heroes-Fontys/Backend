@@ -16,6 +16,8 @@ export interface NewRepresentativeData {
   name: string;
   email: string;
   passwordHash: string;
+  /** True for a temporary password chosen by an administrator. */
+  mustChangePassword: boolean;
 }
 
 // What the API sends back. Like the activity responses, these are separate from the database
@@ -30,17 +32,21 @@ export interface ClubResponse {
   contactName: string | null;
   contactPhone: string | null;
   contactEmail: string | null;
-  /** New and changed clubs are PENDING until an administrator reviews them. */
+  /** Clubs are created APPROVED by an administrator; only an administrator changes this. */
   approvalStatus: ApprovalStatus;
+  /** True when an administrator blocked the club. The public never sees a blocked club. */
+  blocked: boolean;
 }
 
 export interface RepresentativeResponse {
   id: number;
   name: string;
   email: string;
+  /** True until the representative replaced the temporary password. */
+  mustChangePassword: boolean;
 }
 
-export interface RegisterClubResponse {
+export interface CreateClubResponse {
   club: ClubResponse;
   representative: RepresentativeResponse;
 }

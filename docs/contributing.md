@@ -42,12 +42,15 @@ Use this when you review a PR, and on your own code before you ask for a review.
 **Consistency with the existing features**
 
 - [ ] Same layers and file names as the other features (`<feature>.<layer>.ts`), imports as namespaces.
-- [ ] Existing schemas and helpers are reused (`parentIdParamsSchema`, `paginationQuerySchema`,
-      `passwordSchema`, `emailSchema`, `optionalText`, `toActivityResponse`, `activityInclude`),
-      not written again.
+- [ ] Existing schemas and helpers are reused (`idParamsSchema`, `paginationQuerySchema`,
+      `passwordSchema`, `emailSchema`, `optionalText`, `toActivityResponse`, `activityInclude`,
+      `visibleToParentsWhere`), not written again.
+- [ ] Every non-public route has a `require*` middleware (a public route that shows more to a
+      logged-in user uses `optionalAccount`, like `GET /api/activities`); the owner comes from the token
+      (`getParent(req)`, `getClubRepresentative(req)`), never from the URL or body.
 - [ ] Status codes follow the rules: 201 create, 200 read/update, 204 delete.
-- [ ] The same situation gives the same error as elsewhere (an unknown parent is `Parent not found`
-      everywhere).
+- [ ] The same situation gives the same error as elsewhere (another parent's child is
+      `Child not found` everywhere).
 - [ ] Response shapes match: `{ data }` lists, `{ data, pagination }` paginated lists, DTOs mapped in
       the service.
 

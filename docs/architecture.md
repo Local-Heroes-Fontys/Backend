@@ -33,10 +33,10 @@ middleware just `throw`; there is no `try/catch` or `next(err)` in them.
 
 ### Route registration
 
-All routers are registered in `src/routes/index.ts` under `/api`. Routes nested under a parent use
-`Router({ mergeParams: true })` so the parent's URL params (`:parentId`, `:childId`) are visible.
-A more specific mount path (`/parents/:parentId/children/:childId/saved-activities`) is registered
-**before** the less specific one (`/parents/:parentId/children`).
+All routers are registered in `src/routes/index.ts` under `/api`. A router mounted under a URL
+param uses `Router({ mergeParams: true })` so the param (`:childId`) is visible. A more specific
+mount path (`/me/children/:childId/saved-activities`, `/me/club/interests`) is registered
+**before** the less specific one (`/me/children`, `/me/club`).
 
 ## Errors
 
@@ -57,23 +57,27 @@ error handler (`src/middleware/errorHandler.ts`) produces one shape for everythi
 
 ## Authentication and ownership
 
-| Who                 | How they are identified today                                                                                                                             |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anyone              | Nothing needed for reading sports, clubs and activities, and for registering                                                                              |
-| Club representative | `Authorization: Bearer <JWT>`; `requireClubRepresentative` verifies it and loads the representative **and their club from the database** on every request |
-| Parent              | **Not yet.** `parentId` comes from the URL; there is no parent login                                                                                      |
+The details, with all login endpoints, are in [auth.md](auth.md).
 
-- The JWT (`src/services/auth.service.ts`) holds only the representative id (`sub`) and role,
-  signed with HS256 and `JWT_SECRET`, valid 8 hours. There is no login endpoint yet;
-  `npm run token:dev -- <email>` prints a token outside production.
-- Ownership is part of the query (`where: { id, clubId }` / `{ id, parentId }`), so a user can never
-  read or change another user's rows, even with a guessed id.
+| Who                 | How they are identified                                                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anyone              | Nothing needed for sports, clubs, funds, parent sign-up and login, and a **preview** (2 items) of the activity list                            |
+| Any logged-in       | `requireAccount` (any role, account checked in the database) for the activity details; `optionalAccount` on the list shows more when logged in |
+| Parent              | `Bearer` JWT from `/api/auth/login`; `requireParent` loads the parent from the database                                                        |
+| Club representative | `Bearer` JWT; `requireClubRepresentative` loads the representative **and their club from the database**; 403 while the password is temporary   |
+| Administrator       | `Bearer` JWT; `requireAdministrator` loads the administrator from the database                                                                 |
+
+- The JWT (`src/services/auth.service.ts`) holds only the account id (`sub`) and the role, signed
+  with HS256 and `JWT_SECRET`, valid 8 hours. A token of one role is refused (`401`) wherever
+  another role is needed. `npm run token:dev -- <email>` prints a token outside production.
+- The logged-in account's own data is under `/api/me`; the owner comes from the token, never from
+  the URL. Where an id is in the URL, ownership is part of the query
+  (`where: { id, clubId }` / `{ id, parentId }`), so a user can never read or change another
+  user's rows, even with a guessed id.
 - 403 vs 404: club and activity data is public, so "this is not yours" (403) reveals nothing.
-  A child of another parent gives **404**, so the API never confirms that a child exists.
-
-**When parent login is added:** add a `requireParent` middleware like `requireClubRepresentative`,
-and in every `/parents/:parentId/...` route check that the logged-in parent is `:parentId`
-(or drop `:parentId` from the URL and take it from the token).
+  A child or an interest of someone else gives **404**, so the API never confirms that it exists.
+- Login gives the same `401` for an unknown email and a wrong password, and checks a dummy hash
+  for an unknown email, so it doesn't reveal who has an account.
 
 ## Data model
 
@@ -87,30 +91,33 @@ Sport 1 ──── * Activity * ──── 1 SportsClub 1 ──── * Clu
 
 Administrator 0..1 ──── * SportsClub, * Activity   (reviewedBy)
 Fund                                                (stands alone)
+AccountEmail 1 ──── 1 Parent | ClubRepresentative | Administrator   (one email, one account)
 ```
 
 The source of truth is the ERD agreed with the stakeholder (December 2026). Where the schema
 differs from it on purpose, the reason is in the table below or in the feature doc.
 
-| Table                  | Key points                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------- |
-| `sports`               | Fixed list from the seed, Dutch names, unique name                                          |
-| `sports_clubs`         | `approvalStatus` PENDING/APPROVED/REJECTED, `reviewedBy`; optional contact fields           |
-| `club_representatives` | Unique email, scrypt `passwordHash`; deleting a club with representatives is refused        |
-| `administrators`       | Unique email, scrypt `passwordHash`; created by script, no sign-up                          |
-| `activities`           | `locationType`, approval status, `reviewedBy`; CHECK constraints; sport/club `Restrict`     |
-| `activity_schedules`   | 1+ weekly slots (`dayOfWeek`, `"HH:mm"` times, not `TIME`); cascade with the activity       |
-| `cost_items`           | `DECIMAL(8,2)` amount, free-text type, ONE_TIME/MONTHLY/YEARLY; cascade with the activity   |
-| `parents`              | Unique email, scrypt `passwordHash`                                                         |
-| `children`             | `birthYear` (`YEAR`), optional `name`; cascade with the parent                              |
-| `saved_activities`     | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity |
-| `interests`            | Parent + activity + optional child, `status`; unique per trio; cascade with all three       |
-| `funds`                | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed     |
+| Table                    | Key points                                                                                  |
+| ------------------------ | ------------------------------------------------------------------------------------------- |
+| `sports`                 | Managed by administrators (seed fills an empty table), Dutch names, unique name             |
+| `sports_clubs`           | `approvalStatus` (created APPROVED), `reviewedBy`, `blockedAt`; optional contact fields     |
+| `club_representatives`   | Unique email, scrypt `passwordHash`, `mustChangePassword`; created by an administrator      |
+| `administrators`         | Unique email, scrypt `passwordHash`; created by script, no sign-up                          |
+| `activities`             | `locationType`, approval status, `reviewedBy`, `reviewNote`; CHECKs; sport/club `Restrict`  |
+| `activity_schedules`     | 1+ weekly slots (`dayOfWeek`, `"HH:mm"` times, not `TIME`); cascade with the activity       |
+| `cost_items`             | `DECIMAL(8,2)` amount, free-text type, ONE_TIME/MONTHLY/YEARLY; cascade with the activity   |
+| `parents`                | Unique email, scrypt `passwordHash`, optional `name`/`phone`, `blockedAt`                   |
+| `children`               | `birthYear` (`YEAR`) + `birthMonth`, optional `name`; cascade with the parent               |
+| `child_favourite_sports` | Primary key `(childId, sportId)`; cascade with the child and the sport                      |
+| `saved_activities`       | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity |
+| `interests`              | Parent + activity + optional child, `status`; unique per trio; cascade with all three       |
+| `funds`                  | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed     |
+| `account_emails`         | Every account's email as primary key + a link to its one account; cascade with the account  |
 
 Delete rules, chosen on purpose:
 
 - **Cascade** where the row has no meaning without its owner: time slots, cost items, children,
-  saved activities, interests.
+  saved activities, interests, an account's email registration.
 - **Restrict** where a delete would destroy other people's data by accident: a sport or club that
   still has activities, a club that still has representatives.
 
@@ -120,19 +127,23 @@ links start with `http(s)://`) are hand-written in migrations because Prisma's s
 
 ## Design decisions
 
-| Decision                                           | Why                                                                                             |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Express + Prisma + MySQL, plain layered structure  | Easy for a student team to learn; one pattern for every feature                                 |
-| Zod for input **and** env vars                     | One validation library; the app stops at startup with a clear message when `.env` is wrong      |
-| DTOs mapped by hand in services                    | The API shape stays stable when the schema changes; secrets (hashes) can never leak by accident |
-| Money as `DECIMAL` / JSON string                   | Floats can't store most decimals exactly                                                        |
-| Times as `"HH:mm"` text (ERD says `TIME`)          | Sorts correctly as text, no timezone conversions; Prisma maps `TIME` to a 1970 `Date`           |
-| Someone else's interest is a `404`, also for clubs | An interest is private family data, like a child: don't reveal that it exists                   |
-| Child: birth year only, optional name              | Store as little as possible about children (privacy)                                            |
-| Club looked up from DB on every request            | A changed membership takes effect immediately and can't be faked in the token                   |
-| scrypt from Node's `crypto`                        | No extra dependency; settings stored in each hash so they can be raised later                   |
-| Real test database instead of mocks for API tests  | What we need to prove (constraints, cascades, filters, races) happens in MySQL                  |
-| `PUT` to save an activity for a child              | Saving is idempotent: twice gives one row (201 first time, 200 after)                           |
+| Decision                                             | Why                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Express + Prisma + MySQL, plain layered structure    | Easy for a student team to learn; one pattern for every feature                                   |
+| Zod for input **and** env vars                       | One validation library; the app stops at startup with a clear message when `.env` is wrong        |
+| DTOs mapped by hand in services                      | The API shape stays stable when the schema changes; secrets (hashes) can never leak by accident   |
+| Money as `DECIMAL` / JSON string                     | Floats can't store most decimals exactly                                                          |
+| Times as `"HH:mm"` text (ERD says `TIME`)            | Sorts correctly as text, no timezone conversions; Prisma maps `TIME` to a 1970 `Date`             |
+| Someone else's interest is a `404`, also for clubs   | An interest is private family data, like a child: don't reveal that it exists                     |
+| Child: birth year + month, never the day             | BPMN v3 needs the age for the filter; the day adds nothing, so it is not stored (privacy)         |
+| Visitors get only 2 activities from the API          | A blurred list in the frontend must really hide the rest, so the server leaves it out             |
+| Jeugdfonds answers are never stored                  | They describe a family's income; only the result on screen is needed                              |
+| Club looked up from DB on every request              | A changed membership takes effect immediately and can't be faked in the token                     |
+| scrypt from Node's `crypto`                          | No extra dependency; settings stored in each hash so they can be raised later                     |
+| Real test database instead of mocks for API tests    | What we need to prove (constraints, cascades, filters, races) happens in MySQL                    |
+| `PUT` to save an activity for a child                | Saving is idempotent: twice gives one row (201 first time, 200 after)                             |
+| Only activities are reviewed, not club details       | Stakeholder decision (Dec 2026): a club keeps its own details up to date without waiting          |
+| Blocking is a `blockedAt` date, separate from review | Unblocking restores everything (nothing deleted); a whole club is blocked, not one representative |
 
 When you change a decision, update this table and say why.
 

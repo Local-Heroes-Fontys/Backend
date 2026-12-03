@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Local Heroes – Funds",
-    "description": "Requests for funds (financial help, see docs/funds.md). Reading is public; administrators manage the list.\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Run `npm run token:dev -- beheerder@localheroes.nl` and paste the output into `adminToken`.\n\nRun the requests from top to bottom: \"Create fund\" saves the new id in `fundId`.",
+    "description": "Requests for funds (financial help, see docs/funds.md). Reading is public; administrators manage the list.\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Log in with `POST /api/auth/login` (`beheerder@localheroes.nl`, password `demo-wachtwoord`, see the auth collection) and paste the `token` into `adminToken`. Locally `npm run token:dev -- beheerder@localheroes.nl` works too.\n\nRun the requests from top to bottom: \"Create fund\" saves the new id in `fundId`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [

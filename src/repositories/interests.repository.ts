@@ -1,21 +1,24 @@
 import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
 import type { InterestStatus } from '../generated/prisma/enums';
-import { activityInclude } from './activities.repository';
+import { activityInclude, visibleToParentsWhere } from './activities.repository';
+import { childInclude } from './children.repository';
 
 // What the parent sees: the full activity, so the service can build the same activity response as
 // GET /activities.
 const parentInterestInclude = {
   activity: { include: activityInclude },
-  child: true,
+  child: { include: childInclude },
 } satisfies Prisma.InterestInclude;
 
 // What the club sees: only what it needs to get in touch. `select` keeps the password hash and the
 // parent's other data out of the query result altogether.
 const clubInterestInclude = {
   activity: { select: { id: true, name: true } },
-  parent: { select: { email: true } },
-  child: { select: { name: true, birthYear: true } },
+  parent: { select: { email: true, name: true, phone: true } },
+  // The month is read to work out the age; only the age leaves the server, not the month. The
+  // favourite sports are not read at all: they are personal and the club doesn't need them.
+  child: { select: { name: true, birthYear: true, birthMonth: true } },
 } satisfies Prisma.InterestInclude;
 
 export type ParentInterestRecord = Prisma.InterestGetPayload<{
@@ -57,10 +60,12 @@ export async function createInterest(parentId: number, activityId: number, child
   }
 }
 
-// Newest first. The id breaks ties, so the order is the same every time.
+// Newest first. The id breaks ties, so the order is the same every time. Only activities parents may
+// see: one that is being reviewed again is left out until it is approved, so unreviewed changes
+// never reach parents. The club still sees the interest.
 export function findParentInterests(parentId: number) {
   return prisma.interest.findMany({
-    where: { parentId },
+    where: { parentId, activity: visibleToParentsWhere },
     include: parentInterestInclude,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   });
@@ -92,7 +97,13 @@ export async function findClubInterests({
   skip,
   take,
 }: ClubInterestFilters) {
-  const where: Prisma.InterestWhereInput = { status, activityId, activity: { clubId } };
+  // A blocked parent's interests are hidden from the club until the parent is unblocked.
+  const where: Prisma.InterestWhereInput = {
+    status,
+    activityId,
+    activity: { clubId },
+    parent: { blockedAt: null },
+  };
 
   // $transaction with an array runs both queries on the same snapshot, so `total` matches the page.
   const [interests, total] = await prisma.$transaction([
@@ -118,7 +129,7 @@ export async function updateClubInterestStatus(
   status: InterestStatus,
 ): Promise<ClubInterestRecord | null> {
   const { count } = await prisma.interest.updateMany({
-    where: { id, activity: { clubId } },
+    where: { id, activity: { clubId }, parent: { blockedAt: null } },
     data: { status },
   });
   if (count === 0) return null;

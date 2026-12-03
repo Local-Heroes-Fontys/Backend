@@ -1,38 +1,35 @@
 import type { Request, Response } from 'express';
 
 import { getClubRepresentative } from '../middleware/requireClubRepresentative';
+import { getParent } from '../middleware/requireParent';
 import * as interestsService from '../services/interests.service';
-import { parentIdParamsSchema } from '../validators/children.validator';
 import {
   createInterestBodySchema,
   interestIdParamsSchema,
   interestStatusBodySchema,
   listClubInterestsQuerySchema,
-  parentInterestParamsSchema,
 } from '../validators/interests.validator';
 
 // Each handler: validate the input with `.parse()`, call the service, send the result.
 
-// Parent: /api/parents/:parentId/interests
+// Parent: /api/me/interests (the parent comes from the token)
 
 export async function listParentInterests(req: Request, res: Response) {
-  const { parentId } = parentIdParamsSchema.parse(req.params);
-  res.json({ data: await interestsService.listParentInterests(parentId) });
+  res.json({ data: await interestsService.listParentInterests(getParent(req).id) });
 }
 
 export async function createInterest(req: Request, res: Response) {
-  const { parentId } = parentIdParamsSchema.parse(req.params);
   const input = createInterestBodySchema.parse(req.body);
-  res.status(201).json(await interestsService.createInterest(parentId, input));
+  res.status(201).json(await interestsService.createInterest(getParent(req).id, input));
 }
 
 export async function deleteInterest(req: Request, res: Response) {
-  const { parentId, id } = parentInterestParamsSchema.parse(req.params);
-  await interestsService.deleteInterest(parentId, id);
+  const { id } = interestIdParamsSchema.parse(req.params);
+  await interestsService.deleteInterest(getParent(req).id, id);
   res.status(204).end();
 }
 
-// Club representative: /api/interests
+// Club representative: /api/me/club/interests (the club comes from the token)
 
 export async function listClubInterests(req: Request, res: Response) {
   const query = listClubInterestsQuerySchema.parse(req.query);

@@ -15,8 +15,19 @@ export const activityInclude = {
 
 export type ActivityWithRelations = Prisma.ActivityGetPayload<{ include: typeof activityInclude }>;
 
+/**
+ * What parents may see: an APPROVED activity of an APPROVED club that is not blocked. A changed
+ * activity is PENDING again, so it disappears until an administrator approves the change. Used by every list that
+ * shows activities to parents (saved activities, interests), so unreviewed text never reaches them.
+ */
+export const visibleToParentsWhere = {
+  approvalStatus: 'APPROVED',
+  club: { approvalStatus: 'APPROVED', blockedAt: null },
+} satisfies Prisma.ActivityWhereInput;
+
 interface ActivityFilters {
-  sportId?: number;
+  /** Any of these sports (one chosen sport, or a child's favourites). */
+  sportIds?: number[];
   clubId?: number;
   age?: number;
   approvalStatus?: ApprovalStatus;
@@ -27,7 +38,7 @@ interface ActivityFilters {
 }
 
 export async function findActivities({
-  sportId,
+  sportIds,
   clubId,
   age,
   approvalStatus,
@@ -38,12 +49,12 @@ export async function findActivities({
   // Prisma ignores `undefined` values, so a filter that was not given is simply skipped.
   // The age filter keeps activities where minAge <= age <= maxAge.
   const where: Prisma.ActivityWhereInput = {
-    sportId,
+    sportId: sportIds && { in: sportIds },
     clubId,
     minAge: { lte: age },
     maxAge: { gte: age },
     approvalStatus,
-    club: onlyApprovedClubs ? { approvalStatus: 'APPROVED' } : undefined,
+    club: onlyApprovedClubs ? visibleToParentsWhere.club : undefined,
   };
 
   // $transaction with an array runs both queries on the same snapshot, so `total` matches the page.
@@ -62,11 +73,6 @@ export async function findActivities({
 
 export function findActivityById(id: number) {
   return prisma.activity.findUnique({ where: { id }, include: activityInclude });
-}
-
-/** Only checks that the activity exists, without loading its sport, club and cost items. */
-export async function activityExists(id: number): Promise<boolean> {
-  return (await prisma.activity.findUnique({ where: { id }, select: { id: true } })) !== null;
 }
 
 // A "nested write" (`costItems: { create: ... }`) saves the activity with all its time slots and
@@ -99,6 +105,8 @@ export async function updateOwnActivity(
         approvalStatus: 'PENDING',
         reviewedById: null,
         reviewedAt: null,
+        // The old note was about the old version; the club has now answered it.
+        reviewNote: null,
         schedules: { deleteMany: {}, create: schedules },
         costItems: { deleteMany: {}, create: costItems },
       },
@@ -116,16 +124,20 @@ export async function deleteOwnActivity(id: number, clubId: number): Promise<boo
   return count === 1;
 }
 
-/** Records an administrator's decision. Returns null when the activity doesn't exist. */
+/**
+ * Records an administrator's decision and note (null removes an earlier note). Returns null when the
+ * activity doesn't exist.
+ */
 export async function reviewActivity(
   id: number,
   approvalStatus: Exclude<ApprovalStatus, 'PENDING'>,
+  reviewNote: string | null,
   administratorId: number,
 ): Promise<ActivityWithRelations | null> {
   try {
     return await prisma.activity.update({
       where: { id },
-      data: { approvalStatus, reviewedById: administratorId, reviewedAt: new Date() },
+      data: { approvalStatus, reviewNote, reviewedById: administratorId, reviewedAt: new Date() },
       include: activityInclude,
     });
   } catch (err) {

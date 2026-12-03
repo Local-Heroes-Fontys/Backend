@@ -15,8 +15,10 @@ datasource db {
 // Clubs
 // ---------------------------------------------------------------------------
 
-// A club registers itself together with its first representative and starts as PENDING. An
-// administrator then approves or rejects it; only APPROVED clubs are shown publicly.
+// An administrator creates a club together with its first representative (there is no public
+// sign-up for clubs). Such a club is APPROVED at once, and the club changes its own details without
+// review. The approval status is kept (it is in the ERD), but only an administrator changes it.
+// To take a club offline an administrator blocks it (blockedAt), which is separate from approval.
 // The description and contact details are optional: a club may choose not to share them in the
 // app. NULL means "not shared"; an empty string is never stored (CHECK constraints in the migration).
 model SportsClub {
@@ -32,6 +34,9 @@ model SportsClub {
   // and when. Both are NULL while the club is PENDING.
   reviewedById   Int?
   reviewedAt     DateTime?
+  // Set when an administrator blocks the club: its representatives can't log in, and the club and
+  // its activities are hidden from the website. NULL = not blocked. Unblocking restores everything.
+  blockedAt      DateTime?
 
   // SetNull: deleting an administrator keeps the club and its status, only "who" is forgotten.
   reviewedBy      Administrator?       @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
@@ -44,14 +49,18 @@ model SportsClub {
 }
 
 model ClubRepresentative {
-  id           Int    @id @default(autoincrement())
-  name         String @db.VarChar(100)
-  email        String @unique @db.VarChar(254)
+  id                 Int     @id @default(autoincrement())
+  name               String  @db.VarChar(100)
+  email              String  @unique @db.VarChar(254)
   // Never the plain password: a scrypt hash, see src/services/password.service.ts.
-  passwordHash String @db.VarChar(255)
-  clubId       Int
+  passwordHash       String  @db.VarChar(255)
+  clubId             Int
+  // True when an administrator created the account with a temporary password: the representative
+  // must choose their own password before they can do anything else. Existing accounts: false.
+  mustChangePassword Boolean @default(false)
 
-  club SportsClub @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  club         SportsClub    @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  accountEmail AccountEmail?
 
   @@map("club_representatives")
 }
@@ -60,6 +69,9 @@ enum ApprovalStatus {
   PENDING
   APPROVED
   REJECTED
+  // Only for activities: the administrator wrote what the club must change (`reviewNote`). The
+  // club edits the activity, which sends it back to PENDING.
+  NEEDS_CHANGES
 }
 
 // ---------------------------------------------------------------------------
@@ -78,8 +90,31 @@ model Administrator {
 
   reviewedClubs      SportsClub[]
   reviewedActivities Activity[]
+  accountEmail       AccountEmail?
 
   @@map("administrators")
+}
+
+// ---------------------------------------------------------------------------
+// Account emails
+// ---------------------------------------------------------------------------
+
+// Every email that has an account, of any role. The email is the primary key, so the database
+// refuses the same email for a parent and a club representative (or any two accounts), also when
+// two requests arrive at the same moment. One login form works because of this: the email alone
+// says which account logs in. Each row points to exactly one account (set by the repositories, see
+// accounts.repository.ts) and is deleted together with it.
+model AccountEmail {
+  email                String @id @db.VarChar(254)
+  parentId             Int?   @unique
+  clubRepresentativeId Int?   @unique
+  administratorId      Int?   @unique
+
+  parent             Parent?             @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  clubRepresentative ClubRepresentative? @relation(fields: [clubRepresentativeId], references: [id], onDelete: Cascade)
+  administrator      Administrator?      @relation(fields: [administratorId], references: [id], onDelete: Cascade)
+
+  @@map("account_emails")
 }
 
 // ---------------------------------------------------------------------------
@@ -87,37 +122,64 @@ model Administrator {
 // ---------------------------------------------------------------------------
 
 model Parent {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique @db.VarChar(254)
+  id           Int       @id @default(autoincrement())
+  email        String    @unique @db.VarChar(254)
   // Never the plain password: a scrypt hash, see src/services/password.service.ts.
-  passwordHash String   @db.VarChar(255)
-  createdAt    DateTime @default(now())
+  passwordHash String    @db.VarChar(255)
+  // Optional contact details, so the club can call the parent after "Show interest" (BPMN v3).
+  // NULL = not shared; the club then only has the email address.
+  name         String?   @db.VarChar(100)
+  phone        String?   @db.VarChar(20)
+  createdAt    DateTime  @default(now())
   // The default fills in the parents that existed before this column was added.
-  updatedAt    DateTime @default(now()) @updatedAt
+  updatedAt    DateTime  @default(now()) @updatedAt
+  // Set when an administrator blocks the parent: they can't log in and their interests are hidden
+  // from clubs. NULL = not blocked. Nothing is deleted, so unblocking restores everything.
+  blockedAt    DateTime?
 
-  children  Child[]
-  interests Interest[]
+  children     Child[]
+  interests    Interest[]
+  accountEmail AccountEmail?
 
   @@map("parents")
 }
 
 model Child {
-  id        Int      @id @default(autoincrement())
-  parentId  Int
+  id         Int      @id @default(autoincrement())
+  parentId   Int
   // Optional: a parent does not have to share the child's name. NULL means "not shared".
-  name      String?  @db.VarChar(100)
-  // Only the year, not the date of birth: we store as little as possible about children.
-  birthYear Int      @db.Year
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  name       String?  @db.VarChar(100)
+  // The year and month, never the day: enough to work out the age for the activity filter, while
+  // storing as little as possible about children (BPMN v3, Dec 2026).
+  birthYear  Int      @db.Year
+  // 1-12. NULL only for children added before the month was asked; the API requires it.
+  birthMonth Int?     @db.UnsignedTinyInt
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   // Cascade: deleting a parent deletes their children, so no data about a child is left behind.
   parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   savedActivities SavedActivity[]
   interests       Interest[]
+  favouriteSports ChildFavouriteSport[]
 
   @@map("children")
+}
+
+// The sports a child likes, used to filter the activity list for that child. Optional: a child
+// without favourites sees every sport.
+model ChildFavouriteSport {
+  childId Int
+  sportId Int
+
+  // Cascade both ways: it is only a preference, it should never stop a child or sport being deleted.
+  child Child @relation(fields: [childId], references: [id], onDelete: Cascade)
+  sport Sport @relation(fields: [sportId], references: [id], onDelete: Cascade)
+
+  @@id([childId, sportId])
+  @@index([sportId])
+  @@map("child_favourite_sports")
 }
 
 // EN: An activity a parent saved for one of their children. The pair (child, activity) is the
@@ -186,7 +248,8 @@ model Sport {
   // Dutch name shown to parents, e.g. "Voetbal". Unique so the seed can upsert by name.
   name String @unique @db.VarChar(100)
 
-  activities Activity[]
+  activities  Activity[]
+  favouriteOf ChildFavouriteSport[]
 
   @@map("sports")
 }
@@ -209,6 +272,9 @@ model Activity {
   approvalStatus ApprovalStatus @default(PENDING)
   reviewedById   Int?
   reviewedAt     DateTime?
+  // The administrator's note to the club: required with NEEDS_CHANGES, optional with REJECTED,
+  // NULL otherwise (CHECK constraints in *_add_review_note). Cleared when the club edits again.
+  reviewNote     String?        @db.VarChar(1000)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
