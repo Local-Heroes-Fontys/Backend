@@ -17,11 +17,9 @@ const input = {
   sportId: 5,
   minAge: 6,
   maxAge: 9,
-  setting: 'INDOOR' as const,
-  weekday: 'MONDAY' as const,
-  startTime: '18:00',
-  endTime: '19:00',
+  locationType: 'INDOOR' as const,
   location: 'Sporthal Woensel',
+  schedules: [{ dayOfWeek: 'MONDAY' as const, startTime: '18:00', endTime: '19:00' }],
   costItems: [],
 };
 

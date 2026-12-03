@@ -1,8 +1,7 @@
 import type {
   ApprovalStatus,
   CostFrequency,
-  CostType,
-  Setting,
+  LocationType,
   Weekday,
 } from '../generated/prisma/enums';
 
@@ -17,13 +16,18 @@ export interface ActivityData {
   sportId: number;
   minAge: number;
   maxAge: number;
-  setting: Setting;
-  weekday: Weekday;
+  locationType: LocationType;
+  location: string;
+  /** At least one weekly time slot, times as "HH:mm". */
+  schedules: ScheduleData[];
+  /** Amounts are decimal strings like "12.50", never JavaScript numbers. */
+  costItems: { type: string; amount: string; frequency: CostFrequency }[];
+}
+
+export interface ScheduleData {
+  dayOfWeek: Weekday;
   startTime: string;
   endTime: string;
-  location: string;
-  /** Amounts are decimal strings like "12.50", never JavaScript numbers. */
-  costItems: { type: CostType; amount: string; frequency: CostFrequency }[];
 }
 
 // What the API sends back. These are separate from the database models on purpose: we choose
@@ -34,9 +38,15 @@ export interface SportResponse {
   name: string;
 }
 
+/** One weekly time slot, e.g. { dayOfWeek: "WEDNESDAY", startTime: "17:00", endTime: "18:30" }. */
+export interface ScheduleResponse extends ScheduleData {
+  id: number;
+}
+
 export interface CostItemResponse {
   id: number;
-  type: CostType;
+  /** Free text chosen by the club, e.g. "Contributie". */
+  type: string;
   /** Euros as a string with 2 decimals, e.g. "12.50", so no precision is lost in JSON. */
   amount: string;
   frequency: CostFrequency;
@@ -58,11 +68,10 @@ export interface ActivityResponse {
   };
   minAge: number;
   maxAge: number;
-  setting: Setting;
-  weekday: Weekday;
-  startTime: string;
-  endTime: string;
+  locationType: LocationType;
   location: string;
+  /** Sorted from Monday to Sunday, then by start time. */
+  schedules: ScheduleResponse[];
   /** Empty list = free activity. There is deliberately no total, see README. */
   costItems: CostItemResponse[];
   /** New and changed activities are PENDING until an administrator reviews them. */

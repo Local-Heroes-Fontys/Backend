@@ -1,0 +1,393 @@
+{
+  "info": {
+    "name": "Local Heroes – Funds",
+    "description": "Requests for funds (financial help, see docs/funds.md). Reading is public; administrators manage the list.\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Run `npm run token:dev -- beheerder@localheroes.nl` and paste the output into `adminToken`.\n\nRun the requests from top to bottom: \"Create fund\" saves the new id in `fundId`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Funds – happy path",
+      "item": [
+        {
+          "name": "Create fund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('fundId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/funds",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "funds"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Voorbeeld Sportfonds Postman\",\n  \"description\": \"Betaalt de contributie voor kinderen uit gezinnen met een laag inkomen.\",\n  \"applicant\": \"CONTACT_PERSON\",\n  \"applicationLink\": \"https://example.org/aanvragen\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "List funds (public)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has a data list', () => pm.expect(pm.response.json().data).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/funds",
+              "host": ["{{baseUrl}}"],
+              "path": ["funds"]
+            }
+          }
+        },
+        {
+          "name": "Get fund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/funds/{{fundId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["funds", "{{fundId}}"]
+            }
+          }
+        },
+        {
+          "name": "Update fund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Applicant changed', () => pm.expect(pm.response.json().applicant).to.eql('PARENT_DIGID'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/funds/{{fundId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "funds", "{{fundId}}"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Voorbeeld Sportfonds Postman\",\n  \"description\": \"Betaalt de contributie voor kinderen uit gezinnen met een laag inkomen.\",\n  \"applicant\": \"PARENT_DIGID\",\n  \"applicationLink\": \"https://example.org/aanvragen\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Send the complete fund: PUT replaces all fields."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Funds – errors",
+      "item": [
+        {
+          "name": "Create with the same name (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 409', () => pm.response.to.have.status(409));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/funds",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "funds"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Voorbeeld Sportfonds Postman\",\n  \"description\": \"Betaalt de contributie voor kinderen uit gezinnen met een laag inkomen.\",\n  \"applicant\": \"CONTACT_PERSON\",\n  \"applicationLink\": \"https://example.org/aanvragen\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create with an invalid link (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/funds",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "funds"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ander fonds\",\n  \"description\": \"Betaalt de contributie voor kinderen uit gezinnen met een laag inkomen.\",\n  \"applicant\": \"CONTACT_PERSON\",\n  \"applicationLink\": \"javascript:alert(1)\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create without token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/funds",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "funds"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Voorbeeld Sportfonds Postman\",\n  \"description\": \"Betaalt de contributie voor kinderen uit gezinnen met een laag inkomen.\",\n  \"applicant\": \"CONTACT_PERSON\",\n  \"applicationLink\": \"https://example.org/aanvragen\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get unknown fund (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/funds/999999",
+              "host": ["{{baseUrl}}"],
+              "path": ["funds", "999999"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Funds – clean up",
+      "item": [
+        {
+          "name": "Delete fund",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 204', () => pm.response.to.have.status(204));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/funds/{{fundId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "funds", "{{fundId}}"]
+            }
+          }
+        },
+        {
+          "name": "Get deleted fund (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/funds/{{fundId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["funds", "{{fundId}}"]
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api"
+    },
+    {
+      "key": "adminToken",
+      "value": "PASTE_OUTPUT_OF_npm_run_token:dev_HERE"
+    },
+    {
+      "key": "fundId",
+      "value": "1"
+    }
+  ]
+}

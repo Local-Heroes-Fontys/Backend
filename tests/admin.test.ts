@@ -37,11 +37,9 @@ async function createActivity(clubToken: string, name = 'Voetbaltraining O10') {
       sportId,
       minAge: 8,
       maxAge: 10,
-      setting: 'OUTDOOR',
-      weekday: 'WEDNESDAY',
-      startTime: '17:00',
-      endTime: '18:30',
+      locationType: 'OUTDOOR',
       location: 'Sportpark Eindhoven Noord',
+      schedules: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:30' }],
       costItems: [],
     });
   expect(res.status).toBe(201);
@@ -67,6 +65,7 @@ function adminGet(url: string, token = adminToken) {
 beforeEach(async () => {
   // Start every test with empty tables. Children first, because of the foreign keys.
   await prisma.costItem.deleteMany();
+  await prisma.activitySchedule.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();

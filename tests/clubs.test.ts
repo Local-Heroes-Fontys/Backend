@@ -60,6 +60,7 @@ async function approveClub(id: number) {
 beforeEach(async () => {
   // Start every test with empty tables. Children first, because of the foreign keys.
   await prisma.costItem.deleteMany();
+  await prisma.activitySchedule.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();

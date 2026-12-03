@@ -23,14 +23,15 @@ export function listActivities(
 /** The public details. Anything parents may not see yet is a 404, as if it doesn't exist. */
 export async function getActivity(id: number): Promise<ActivityResponse> {
   const activity = await activitiesRepository.findActivityById(id);
-  if (
-    !activity ||
-    activity.approvalStatus !== 'APPROVED' ||
-    activity.club.approvalStatus !== 'APPROVED'
-  ) {
+  if (!activity || !isVisibleToParents(activity)) {
     throw new AppError(404, 'Activity not found');
   }
   return toActivityResponse(activity);
+}
+
+/** True when parents may see the activity: it AND its club are approved. */
+export function isVisibleToParents(activity: ActivityWithRelations): boolean {
+  return activity.approvalStatus === 'APPROVED' && activity.club.approvalStatus === 'APPROVED';
 }
 
 /** For administrators: activities with any status, or only the given one (e.g. PENDING). */
@@ -155,11 +156,14 @@ export function toActivityResponse(activity: ActivityWithRelations): ActivityRes
     },
     minAge: activity.minAge,
     maxAge: activity.maxAge,
-    setting: activity.setting,
-    weekday: activity.weekday,
-    startTime: activity.startTime,
-    endTime: activity.endTime,
+    locationType: activity.locationType,
     location: activity.location,
+    schedules: activity.schedules.map((slot) => ({
+      id: slot.id,
+      dayOfWeek: slot.dayOfWeek,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    })),
     costItems: activity.costItems.map((item) => ({
       id: item.id,
       type: item.type,

@@ -77,6 +77,9 @@ All of these need `Authorization: Bearer <administrator token>`.
 | GET    | `/api/admin/activities/:id`                 | Any activity                  | 200     |
 | PUT    | `/api/admin/activities/:id/approval-status` | Approve or reject an activity | 200     |
 
+Administrators also manage the funds (financial help) under `/api/admin/funds`; see
+[funds.md](funds.md).
+
 Other status codes: `400` invalid input, `401` no token or not an administrator's token, `404` not
 found.
 
