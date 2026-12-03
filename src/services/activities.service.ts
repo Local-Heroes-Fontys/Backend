@@ -5,7 +5,11 @@ import * as sportsRepository from '../repositories/sports.repository';
 import type { ActivityResponse } from '../types/activities.types';
 import type { AuthenticatedAdministrator, AuthenticatedRepresentative } from '../types/auth.types';
 import type { PaginatedResponse } from '../types/common.types';
-import type { ActivityInput, ListActivitiesQuery } from '../validators/activities.validator';
+import type {
+  ActivityInput,
+  ListActivitiesQuery,
+  OwnActivitiesQuery,
+} from '../validators/activities.validator';
 import type { AdminListActivitiesQuery, ReviewInput } from '../validators/admin.validator';
 
 // NOTE: the list returns the full activity (description, club contact, all cost items) for every
@@ -32,6 +36,17 @@ export async function getActivity(id: number): Promise<ActivityResponse> {
 /** True when parents may see the activity: it AND its club are approved. */
 export function isVisibleToParents(activity: ActivityWithRelations): boolean {
   return activity.approvalStatus === 'APPROVED' && activity.club.approvalStatus === 'APPROVED';
+}
+
+/**
+ * For a representative: all activities of their own club, also PENDING and REJECTED ones, so the
+ * club can follow its submissions. The club comes from the token.
+ */
+export function listOwnActivities(
+  query: OwnActivitiesQuery,
+  representative: AuthenticatedRepresentative,
+): Promise<PaginatedResponse<ActivityResponse>> {
+  return findActivitiesPage({ ...query, clubId: representative.clubId }, false);
 }
 
 /** For administrators: activities with any status, or only the given one (e.g. PENDING). */

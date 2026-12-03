@@ -12,7 +12,7 @@ Child  0..1 ── * Interest
 
 | Column       | Notes                                                                       |
 | ------------ | --------------------------------------------------------------------------- |
-| `parentId`   | Who is interested. Taken from the URL (no parent login yet).                |
+| `parentId`   | Who is interested. Always the logged-in parent (from the token).            |
 | `activityId` | Only activities parents can see (approved activity of an approved club).    |
 | `childId`    | Optional. `null` = interest without choosing a child. Must be the parent's. |
 | `status`     | `NEW` → `CONTACTED` → `TRIAL_ARRANGED` or `NOT_A_MATCH`. Starts as `NEW`.   |
@@ -37,18 +37,18 @@ another club's activity.
 
 ## Endpoints
 
-| Method | URL                                    | Who                                   | Success |
-| ------ | -------------------------------------- | ------------------------------------- | ------- |
-| GET    | `/api/parents/:parentId/interests`     | parent (URL)                          | 200     |
-| POST   | `/api/parents/:parentId/interests`     | parent (URL)                          | 201     |
-| DELETE | `/api/parents/:parentId/interests/:id` | parent (URL)                          | 204     |
-| GET    | `/api/interests`                       | club representative (own club's only) | 200     |
-| PUT    | `/api/interests/:id/status`            | representative of the activity's club | 200     |
+| Method | URL                                 | Who                                   | Success |
+| ------ | ----------------------------------- | ------------------------------------- | ------- |
+| GET    | `/api/me/interests`                 | parent (own interests)                | 200     |
+| POST   | `/api/me/interests`                 | parent                                | 201     |
+| DELETE | `/api/me/interests/:id`             | parent (own interests)                | 204     |
+| GET    | `/api/me/club/interests`            | club representative (own club's only) | 200     |
+| PUT    | `/api/me/club/interests/:id/status` | representative of the activity's club | 200     |
 
-Other status codes: `400` invalid input, `401` no or invalid representative token, `404` parent,
-child, activity or interest not found, `409` interest already shown.
+Other status codes: `400` invalid input, `401` no or invalid token of the right role, `404` child,
+activity or interest not found, `409` interest already shown.
 
-### POST /api/parents/:parentId/interests
+### POST /api/me/interests
 
 ```json
 { "activityId": 12, "childId": 3 }
@@ -71,15 +71,17 @@ Response `201`, the parent's view (also the shape of the parent's list):
 }
 ```
 
-### GET /api/parents/:parentId/interests
+### GET /api/me/interests
 
-`{ "data": [...] }`, newest first.
+`{ "data": [...] }`, newest first. Only for activities parents may see: an activity that is being
+reviewed again (the club changed it) is left out until it is approved. The club still sees the
+interest.
 
-### DELETE /api/parents/:parentId/interests/:id
+### DELETE /api/me/interests/:id
 
 Withdraws the interest; the club no longer sees it. Response `204`.
 
-### GET /api/interests (club)
+### GET /api/me/club/interests
 
 The interests in the activities of the logged-in representative's club, newest first. Paginated
 (`page`, `pageSize`), with optional filters `status` (e.g. `?status=NEW` for who still needs a call)
@@ -101,7 +103,7 @@ and `activityId`.
 }
 ```
 
-### PUT /api/interests/:id/status (club)
+### PUT /api/me/club/interests/:id/status
 
 ```json
 { "status": "CONTACTED" }
@@ -114,12 +116,11 @@ interest.
 
 `src/{routes,controllers,services,repositories,validators,types}/interests.*.ts`,
 `tests/interests.test.ts`. Two routers in `interests.routes.ts`: `parentInterestRoutes` (mounted
-under `/parents/:parentId/interests`) and `clubInterestRoutes` (under `/interests`).
+under `/me/interests`, with `requireParent`) and `clubInterestRoutes` (under `/me/club/interests`,
+with `requireClubRepresentative`).
 
 ## Not part of this feature yet
 
-- **Parent login.** Like children, anyone who knows a `parentId` can call the parent routes. When
-  parent login is added, these routes must check that the logged-in parent is that parent.
 - **Notifying the club** (email) when a new interest arrives. The club has to look at the list.
 - **A message from the parent** with the interest, or a note from the club with the status.
 - **Matching the child's age** with the activity's `minAge`/`maxAge`. Not checked: the parent may

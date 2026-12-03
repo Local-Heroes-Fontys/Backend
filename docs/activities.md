@@ -104,7 +104,8 @@ Reading is public. Writing needs `Authorization: Bearer <token>` of a club repre
 Other status codes: `400` invalid input or unknown sport, `401` no or invalid token, `403` activity
 of another club, `404` activity not found.
 
-To try the protected endpoints locally, get a token for the demo representative:
+To try the protected endpoints locally, log in as the demo representative (see
+[auth.md](auth.md)), or print a token for it:
 
 ```bash
 TOKEN=$(npm run -s token:dev -- vertegenwoordiger@demo-club.nl)
@@ -260,12 +261,12 @@ Two kinds of tests:
 
 ## Assumptions and missing pieces
 
-- **No login endpoint yet.** There was no authentication in the project. This feature adds the
-  minimum needed: a signed JWT (`JWT_SECRET`) that says which representative is calling, checked by
-  `requireClubRepresentative`. The club is always looked up in the database, never taken from the
-  token or the request. The login feature should use `createRepresentativeToken()` from
-  `src/services/auth.service.ts` after checking the password. Until then, use `npm run token:dev`
-  (it refuses to run in production).
+- **Login.** A representative logs in with `POST /api/auth/club-representatives/login` (see
+  [auth.md](auth.md)); `requireClubRepresentative` checks the token and loads the representative
+  and their club from the database. The club is never taken from the token or the request. A
+  representative with a temporary password gets `403` until it is changed.
+- **The club's own view.** `GET /api/me/club/activities` lists all of the club's activities, also
+  `PENDING` and `REJECTED` ones, which the public endpoints hide.
 - **Clubs and representatives** are described in [clubs.md](clubs.md).
 - **Reviewing.** New and changed activities are `PENDING`. The public endpoints only show
   activities that are `APPROVED` and whose club is `APPROVED` too; anything else is a `404`.

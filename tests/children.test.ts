@@ -3,29 +3,38 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { app } from '../src/app';
 import { prisma } from '../src/db/prisma';
+import {
+  createAdministratorToken,
+  createParentToken,
+  createRepresentativeToken,
+} from '../src/services/auth.service';
 import { childBodySchema } from '../src/validators/children.validator';
+import { as } from './helpers/api';
 
-// Tests for the child routes (/api/parents/:parentId/children):
-// - a child is saved under the parent in the URL, never under a parentId from the body
+// Tests for the child routes (/api/me/children):
+// - a child is saved under the logged-in parent, never under a parentId from the body
 // - the name is optional, the birth year must belong to someone of 0 to 18 years old
 // - a child of another parent is never found, changed or deleted (404)
-// - an unknown parent or child gives 404, an invalid id in the URL gives 400
+// - no token, another role's token or a deleted parent's token gives 401; an unknown child 404;
+//   an invalid id in the URL 400
 // - the database refuses a child without an existing parent, and deleting a parent deletes
 //   their children
 //
 // Uses the real test database (local_heroes_test). Both tables are emptied before each test.
-// There is no parent login yet, so the routes are called without a token.
 
 const thisYear = new Date().getFullYear();
 let parentId: number;
 let otherParentId: number;
 
-function childrenUrl(id = parentId) {
-  return `/api/parents/${id}/children`;
+const CHILDREN = '/api/me/children';
+
+/** Requests as the given parent (by default the main test parent). */
+function api(id = parentId) {
+  return as(createParentToken(id));
 }
 
 async function addChild(body: object, id = parentId) {
-  const res = await request(app).post(childrenUrl(id)).send(body);
+  const res = await api(id).post(CHILDREN).send(body);
   expect(res.status).toBe(201);
   return res.body as { id: number; name: string | null; birthYear: number };
 }
@@ -48,10 +57,36 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe('POST /api/parents/:parentId/children', () => {
-  it('saves the child under the parent in the URL', async () => {
-    const res = await request(app)
-      .post(childrenUrl())
+describe('access', () => {
+  it('returns 401 without a token', async () => {
+    const res = await request(app).get(CHILDREN);
+
+    expect(res.status).toBe(401);
+  });
+
+  it("returns 401 for a club representative's or an administrator's token", async () => {
+    // The ids may even match a parent's id: the role in the token decides.
+    expect((await as(createRepresentativeToken(parentId)).get(CHILDREN)).status).toBe(401);
+    expect((await as(createAdministratorToken(parentId)).get(CHILDREN)).status).toBe(401);
+  });
+
+  it('returns 401 for the token of a parent that was deleted, and saves nothing', async () => {
+    const token = createParentToken(parentId);
+    await prisma.parent.delete({ where: { id: parentId } });
+
+    const res = await as(token)
+      .post(CHILDREN)
+      .send({ birthYear: thisYear - 8 });
+
+    expect(res.status).toBe(401);
+    expect(await prisma.child.count()).toBe(0);
+  });
+});
+
+describe('POST /api/me/children', () => {
+  it('saves the child under the logged-in parent', async () => {
+    const res = await api()
+      .post(CHILDREN)
       .send({ name: ' Sam ', birthYear: thisYear - 8 });
 
     expect(res.status).toBe(201);
@@ -93,57 +128,41 @@ describe('POST /api/parents/:parentId/children', () => {
   });
 
   it('returns 400 for an invalid body and saves nothing', async () => {
-    const res = await request(app)
-      .post(childrenUrl())
+    const res = await api()
+      .post(CHILDREN)
       .send({ birthYear: thisYear - 19 });
 
     expect(res.status).toBe(400);
     expect(res.body.error.details.map((d: { field: string }) => d.field)).toEqual(['birthYear']);
     expect(await prisma.child.count()).toBe(0);
   });
-
-  it('returns 404 for a parent that does not exist', async () => {
-    const res = await request(app)
-      .post(childrenUrl(otherParentId + 1000))
-      .send({ birthYear: thisYear - 8 });
-
-    expect(res.status).toBe(404);
-    expect(res.body).toEqual({ error: { message: 'Parent not found' } });
-    expect(await prisma.child.count()).toBe(0);
-  });
 });
 
-describe('GET /api/parents/:parentId/children', () => {
+describe('GET /api/me/children', () => {
   it("returns only this parent's children, sorted by id", async () => {
     const first = await addChild({ name: 'Sam', birthYear: thisYear - 8 });
     const second = await addChild({ birthYear: thisYear - 5 });
     await addChild({ name: 'Kim', birthYear: thisYear - 10 }, otherParentId);
 
-    const res = await request(app).get(childrenUrl());
+    const res = await api().get(CHILDREN);
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ data: [first, second] });
   });
 
   it('returns an empty list for a parent without children', async () => {
-    const res = await request(app).get(childrenUrl());
+    const res = await api().get(CHILDREN);
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ data: [] });
   });
-
-  it('returns 404 for a parent that does not exist', async () => {
-    const res = await request(app).get(childrenUrl(otherParentId + 1000));
-
-    expect(res.status).toBe(404);
-  });
 });
 
-describe('GET /api/parents/:parentId/children/:id', () => {
+describe('GET /api/me/children/:id', () => {
   it('returns the child', async () => {
     const child = await addChild({ name: 'Sam', birthYear: thisYear - 8 });
 
-    const res = await request(app).get(`${childrenUrl()}/${child.id}`);
+    const res = await api().get(`${CHILDREN}/${child.id}`);
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(child);
@@ -152,35 +171,34 @@ describe('GET /api/parents/:parentId/children/:id', () => {
   it("returns 404 for another parent's child", async () => {
     const child = await addChild({ name: 'Sam', birthYear: thisYear - 8 });
 
-    const res = await request(app).get(`${childrenUrl(otherParentId)}/${child.id}`);
+    const res = await api(otherParentId).get(`${CHILDREN}/${child.id}`);
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: { message: 'Child not found' } });
   });
 
   it('returns 404 for an unknown id', async () => {
-    const res = await request(app).get(`${childrenUrl()}/999999`);
+    const res = await api().get(`${CHILDREN}/999999`);
 
     expect(res.status).toBe(404);
   });
 
   it.each([
-    ['a child id that is not a number', () => `${childrenUrl()}/abc`],
-    ['a child id of 0', () => `${childrenUrl()}/0`],
-    ['a parent id that is not a number', () => '/api/parents/abc/children/1'],
-  ])('returns 400 for %s', async (_case, url) => {
-    const res = await request(app).get(url());
+    ['a child id that is not a number', 'abc'],
+    ['a child id of 0', '0'],
+  ])('returns 400 for %s', async (_case, id) => {
+    const res = await api().get(`${CHILDREN}/${id}`);
 
     expect(res.status).toBe(400);
   });
 });
 
-describe('PUT /api/parents/:parentId/children/:id', () => {
+describe('PUT /api/me/children/:id', () => {
   it('replaces the name and birth year', async () => {
     const child = await addChild({ name: 'Sam', birthYear: thisYear - 8 });
 
-    const res = await request(app)
-      .put(`${childrenUrl()}/${child.id}`)
+    const res = await api()
+      .put(`${CHILDREN}/${child.id}`)
       .send({ name: 'Alex', birthYear: thisYear - 7 });
 
     expect(res.status).toBe(200);
@@ -194,8 +212,8 @@ describe('PUT /api/parents/:parentId/children/:id', () => {
   it('clears the name when it is left out', async () => {
     const child = await addChild({ name: 'Sam', birthYear: thisYear - 8 });
 
-    const res = await request(app)
-      .put(`${childrenUrl()}/${child.id}`)
+    const res = await api()
+      .put(`${CHILDREN}/${child.id}`)
       .send({ birthYear: thisYear - 8 });
 
     expect(res.status).toBe(200);
@@ -205,8 +223,8 @@ describe('PUT /api/parents/:parentId/children/:id', () => {
   it("returns 404 for another parent's child and changes nothing", async () => {
     const child = await addChild({ name: 'Sam', birthYear: thisYear - 8 });
 
-    const res = await request(app)
-      .put(`${childrenUrl(otherParentId)}/${child.id}`)
+    const res = await api(otherParentId)
+      .put(`${CHILDREN}/${child.id}`)
       .send({ name: 'Alex', birthYear: thisYear - 7 });
 
     expect(res.status).toBe(404);
@@ -218,8 +236,8 @@ describe('PUT /api/parents/:parentId/children/:id', () => {
   });
 
   it('returns 404 for an unknown id', async () => {
-    const res = await request(app)
-      .put(`${childrenUrl()}/999999`)
+    const res = await api()
+      .put(`${CHILDREN}/999999`)
       .send({ birthYear: thisYear - 8 });
 
     expect(res.status).toBe(404);
@@ -228,8 +246,8 @@ describe('PUT /api/parents/:parentId/children/:id', () => {
   it('returns 400 for an invalid body and changes nothing', async () => {
     const child = await addChild({ name: 'Sam', birthYear: thisYear - 8 });
 
-    const res = await request(app)
-      .put(`${childrenUrl()}/${child.id}`)
+    const res = await api()
+      .put(`${CHILDREN}/${child.id}`)
       .send({ name: 'Alex', birthYear: thisYear + 1 });
 
     expect(res.status).toBe(400);
@@ -237,11 +255,11 @@ describe('PUT /api/parents/:parentId/children/:id', () => {
   });
 });
 
-describe('DELETE /api/parents/:parentId/children/:id', () => {
+describe('DELETE /api/me/children/:id', () => {
   it('deletes the child', async () => {
     const child = await addChild({ birthYear: thisYear - 8 });
 
-    const res = await request(app).delete(`${childrenUrl()}/${child.id}`);
+    const res = await api().delete(`${CHILDREN}/${child.id}`);
 
     expect(res.status).toBe(204);
     expect(await prisma.child.count()).toBe(0);
@@ -250,14 +268,14 @@ describe('DELETE /api/parents/:parentId/children/:id', () => {
   it("returns 404 for another parent's child and keeps it", async () => {
     const child = await addChild({ birthYear: thisYear - 8 });
 
-    const res = await request(app).delete(`${childrenUrl(otherParentId)}/${child.id}`);
+    const res = await api(otherParentId).delete(`${CHILDREN}/${child.id}`);
 
     expect(res.status).toBe(404);
     expect(await prisma.child.count()).toBe(1);
   });
 
   it('returns 404 for an unknown id', async () => {
-    const res = await request(app).delete(`${childrenUrl()}/999999`);
+    const res = await api().delete(`${CHILDREN}/999999`);
 
     expect(res.status).toBe(404);
   });

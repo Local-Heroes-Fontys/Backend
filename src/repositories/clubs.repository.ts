@@ -25,14 +25,30 @@ export function findClubById(id: number) {
   return prisma.sportsClub.findUnique({ where: { id } });
 }
 
+export function findClubByIdOrThrow(id: number) {
+  return prisma.sportsClub.findUniqueOrThrow({ where: { id } });
+}
+
 // A nested write: the club and its first representative are saved in one transaction, so there is
-// never a club without a representative to manage it.
+// never a club without a representative to manage it. The administrator who creates the club has
+// checked it, so it is APPROVED at once and the administrator is recorded as the reviewer.
 export function createClubWithRepresentative(
   club: ClubData,
   representative: NewRepresentativeData,
+  administratorId: number,
 ) {
   return prisma.clubRepresentative.create({
-    data: { ...representative, club: { create: club } },
+    data: {
+      ...representative,
+      club: {
+        create: {
+          ...club,
+          approvalStatus: 'APPROVED',
+          reviewedById: administratorId,
+          reviewedAt: new Date(),
+        },
+      },
+    },
     include: { club: true },
   });
 }

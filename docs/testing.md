@@ -32,9 +32,11 @@ reach through the API (for example which club an activity is saved under, or 403
 - **Happy path** for every endpoint, including the exact response shape and what is in the database.
 - **Validation:** invalid body fields (400 with `details`), an invalid id in the URL (`abc` → 400).
 - **Not found:** unknown ids (404), with the right message when several 404s are possible
-  (`Parent not found` vs `Child not found`).
-- **Who may do what:** no token (401), another club's data (403), another parent's child (404), and
-  that nothing changed in the database after a refused request.
+  (`Child not found` vs `Activity not found`).
+- **Who may do what:** no token (401), a token of another role (401), another club's data (403),
+  another parent's child (404), and that nothing changed in the database after a refused request.
+  Make tokens with `createParentToken` / `createRepresentativeToken` / `createAdministratorToken`
+  and send them with `as(token).get(...)` from `tests/helpers/api.ts`.
 - **Database rules:** unique constraints (409 or idempotent result), cascades on delete, CHECK
   constraints refusing bad rows.
 - **Races** where two requests can collide (`Promise.all` with two identical requests).

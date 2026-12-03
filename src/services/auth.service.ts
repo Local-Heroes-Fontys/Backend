@@ -2,15 +2,29 @@ import jwt from 'jsonwebtoken';
 
 import { env } from '../config/env';
 import { AppError } from '../errors/AppError';
+import * as administratorsRepository from '../repositories/administrators.repository';
+import * as clubRepresentativesRepository from '../repositories/clubRepresentatives.repository';
+import * as parentsRepository from '../repositories/parents.repository';
+import type { AccountResponse, Authenticated, LoginResponse } from '../types/auth.types';
+import type {
+  ChangePasswordInput,
+  LoginInput,
+  ParentSignupInput,
+} from '../validators/auth.validator';
+import * as passwordService from './password.service';
 
-/** Every kind of account that can log in with a token. Parents will be added here later. */
-export type Role = 'club_representative' | 'administrator';
+/** Every kind of account that can log in. Each has its own table and its own login endpoint. */
+export const ROLES = ['parent', 'club_representative', 'administrator'] as const;
+export type Role = (typeof ROLES)[number];
+
+// ---------------------------------------------------------------------------
+// Tokens
+// ---------------------------------------------------------------------------
 
 // The token only says WHO the user is and in which role. Everything else (which club a
 // representative belongs to, whether the account still exists) is always read from the database,
 // so a change takes effect immediately and can't be faked in the token.
 
-/** Used by the (future) login endpoints and by `npm run token:dev`. */
 export function createToken(role: Role, accountId: number): string {
   return jwt.sign({ role }, env.JWT_SECRET, {
     subject: String(accountId),
@@ -19,15 +33,17 @@ export function createToken(role: Role, accountId: number): string {
   });
 }
 
-/**
- * Returns the account id from a valid token for this role, or throws a 401. A representative's
- * token is refused where an administrator is needed, and the other way around.
- */
-export function verifyToken(token: string, role: Role): number {
+/** The role and account id from a valid token, or a 401. */
+export function verifyAnyToken(token: string): Authenticated {
   try {
     const payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] });
-    if (typeof payload === 'object' && payload.role === role && payload.sub) {
-      return Number(payload.sub);
+    if (
+      typeof payload === 'object' &&
+      ROLES.includes(payload.role) &&
+      payload.sub &&
+      Number.isInteger(Number(payload.sub))
+    ) {
+      return { role: payload.role as Role, id: Number(payload.sub) };
     }
   } catch {
     // Expired, tampered with or signed with another secret: all handled the same way below.
@@ -35,18 +51,137 @@ export function verifyToken(token: string, role: Role): number {
   throw new AppError(401, 'Invalid or expired token');
 }
 
-export function createRepresentativeToken(representativeId: number): string {
-  return createToken('club_representative', representativeId);
+/**
+ * Returns the account id from a valid token for this role, or throws a 401. A token of one role
+ * is refused wherever another role is needed, so a club can never act as an administrator.
+ */
+export function verifyToken(token: string, role: Role): number {
+  const account = verifyAnyToken(token);
+  if (account.role !== role) throw new AppError(401, 'Invalid or expired token');
+  return account.id;
 }
 
-export function verifyRepresentativeToken(token: string): number {
-  return verifyToken(token, 'club_representative');
+export const createParentToken = (id: number) => createToken('parent', id);
+export const verifyParentToken = (token: string) => verifyToken(token, 'parent');
+export const createRepresentativeToken = (id: number) => createToken('club_representative', id);
+export const verifyRepresentativeToken = (token: string) =>
+  verifyToken(token, 'club_representative');
+export const createAdministratorToken = (id: number) => createToken('administrator', id);
+export const verifyAdministratorToken = (token: string) => verifyToken(token, 'administrator');
+
+// ---------------------------------------------------------------------------
+// Sign-up and login
+// ---------------------------------------------------------------------------
+
+const EMAIL_TAKEN = 'An account with this email already exists';
+// The same message for an unknown email and a wrong password, so the login can't be used to find
+// out which emails have an account.
+const INVALID_LOGIN = 'Invalid email or password';
+
+/** Only parents sign up themselves. Clubs get an account from an administrator. */
+export async function signupParent(input: ParentSignupInput): Promise<LoginResponse> {
+  if (await parentsRepository.findParentByEmail(input.email)) {
+    throw new AppError(409, EMAIL_TAKEN);
+  }
+  const parent = await parentsRepository.createParent({
+    email: input.email,
+    passwordHash: await passwordService.hashPassword(input.password),
+  });
+  // Still possible after the check above, when two requests use the same email at the same time.
+  if (!parent) throw new AppError(409, EMAIL_TAKEN);
+
+  return loginResponse('parent', parent.id);
 }
 
-export function createAdministratorToken(administratorId: number): string {
-  return createToken('administrator', administratorId);
+export async function login(role: Role, { email, password }: LoginInput): Promise<LoginResponse> {
+  const account = await findAccountByEmail(role, email);
+  // Without an account we still check the password against a dummy hash, so the answer takes as
+  // long as with a wrong password and doesn't reveal that the email is unknown.
+  const valid = await passwordService.verifyPassword(
+    password,
+    account?.passwordHash ?? (await dummyHash()),
+  );
+  if (!account || !valid) throw new AppError(401, INVALID_LOGIN);
+
+  return loginResponse(role, account.id);
 }
 
-export function verifyAdministratorToken(token: string): number {
-  return verifyToken(token, 'administrator');
+/** The logged-in account, for the frontend to know who is logged in and in which role. */
+export async function getAccount({ role, id }: Authenticated): Promise<AccountResponse> {
+  const account = await findAccountResponse(role, id);
+  if (!account) throw new AppError(401, 'Invalid or expired token');
+  return account;
+}
+
+/**
+ * Changes the password of the logged-in account. The current password is asked again, so someone
+ * at an unlocked computer can't take over the account. For a representative this also ends the
+ * "temporary password" state.
+ */
+export async function changePassword(
+  { role, id }: Authenticated,
+  { currentPassword, newPassword }: ChangePasswordInput,
+): Promise<void> {
+  const account = await findAccountById(role, id);
+  if (!account) throw new AppError(401, 'Invalid or expired token');
+  if (!(await passwordService.verifyPassword(currentPassword, account.passwordHash))) {
+    throw new AppError(400, 'The current password is not correct');
+  }
+
+  const passwordHash = await passwordService.hashPassword(newPassword);
+  if (role === 'parent') await parentsRepository.updatePasswordHash(id, passwordHash);
+  if (role === 'club_representative') {
+    await clubRepresentativesRepository.updatePasswordHash(id, passwordHash);
+  }
+  if (role === 'administrator') await administratorsRepository.updatePasswordHash(id, passwordHash);
+}
+
+// ---------------------------------------------------------------------------
+
+async function loginResponse(role: Role, id: number): Promise<LoginResponse> {
+  return { token: createToken(role, id), account: await getAccount({ role, id }) };
+}
+
+function findAccountByEmail(role: Role, email: string) {
+  if (role === 'parent') return parentsRepository.findParentByEmail(email);
+  if (role === 'club_representative') {
+    return clubRepresentativesRepository.findRepresentativeByEmail(email);
+  }
+  return administratorsRepository.findAdministratorByEmail(email);
+}
+
+function findAccountById(role: Role, id: number) {
+  if (role === 'parent') return parentsRepository.findParentById(id);
+  if (role === 'club_representative')
+    return clubRepresentativesRepository.findRepresentativeById(id);
+  return administratorsRepository.findAdministratorById(id);
+}
+
+// Built by hand per role, so a password hash can never leave the server.
+async function findAccountResponse(role: Role, id: number): Promise<AccountResponse | null> {
+  if (role === 'parent') {
+    const parent = await parentsRepository.findParentById(id);
+    return parent && { role, id: parent.id, email: parent.email };
+  }
+  if (role === 'club_representative') {
+    const rep = await clubRepresentativesRepository.findRepresentativeById(id);
+    return (
+      rep && {
+        role,
+        id: rep.id,
+        name: rep.name,
+        email: rep.email,
+        clubId: rep.clubId,
+        mustChangePassword: rep.mustChangePassword,
+      }
+    );
+  }
+  const admin = await administratorsRepository.findAdministratorById(id);
+  return admin && { role, id: admin.id, name: admin.name, email: admin.email };
+}
+
+let dummyHashPromise: Promise<string> | undefined;
+function dummyHash() {
+  dummyHashPromise ??= passwordService.hashPassword('not-a-real-password');
+  return dummyHashPromise;
 }

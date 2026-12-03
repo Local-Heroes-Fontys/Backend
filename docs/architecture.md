@@ -33,10 +33,10 @@ middleware just `throw`; there is no `try/catch` or `next(err)` in them.
 
 ### Route registration
 
-All routers are registered in `src/routes/index.ts` under `/api`. Routes nested under a parent use
-`Router({ mergeParams: true })` so the parent's URL params (`:parentId`, `:childId`) are visible.
-A more specific mount path (`/parents/:parentId/children/:childId/saved-activities`) is registered
-**before** the less specific one (`/parents/:parentId/children`).
+All routers are registered in `src/routes/index.ts` under `/api`. A router mounted under a URL
+param uses `Router({ mergeParams: true })` so the param (`:childId`) is visible. A more specific
+mount path (`/me/children/:childId/saved-activities`, `/me/club/interests`) is registered
+**before** the less specific one (`/me/children`, `/me/club`).
 
 ## Errors
 
@@ -57,23 +57,26 @@ error handler (`src/middleware/errorHandler.ts`) produces one shape for everythi
 
 ## Authentication and ownership
 
-| Who                 | How they are identified today                                                                                                                             |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anyone              | Nothing needed for reading sports, clubs and activities, and for registering                                                                              |
-| Club representative | `Authorization: Bearer <JWT>`; `requireClubRepresentative` verifies it and loads the representative **and their club from the database** on every request |
-| Parent              | **Not yet.** `parentId` comes from the URL; there is no parent login                                                                                      |
+The details, with all login endpoints, are in [auth.md](auth.md).
 
-- The JWT (`src/services/auth.service.ts`) holds only the representative id (`sub`) and role,
-  signed with HS256 and `JWT_SECRET`, valid 8 hours. There is no login endpoint yet;
-  `npm run token:dev -- <email>` prints a token outside production.
-- Ownership is part of the query (`where: { id, clubId }` / `{ id, parentId }`), so a user can never
-  read or change another user's rows, even with a guessed id.
+| Who                 | How they are identified                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anyone              | Nothing needed for reading sports, clubs, activities and funds, and for parent sign-up and login                                             |
+| Parent              | `Bearer` JWT from `/api/auth/parents/login`; `requireParent` loads the parent from the database                                              |
+| Club representative | `Bearer` JWT; `requireClubRepresentative` loads the representative **and their club from the database**; 403 while the password is temporary |
+| Administrator       | `Bearer` JWT; `requireAdministrator` loads the administrator from the database                                                               |
+
+- The JWT (`src/services/auth.service.ts`) holds only the account id (`sub`) and the role, signed
+  with HS256 and `JWT_SECRET`, valid 8 hours. A token of one role is refused (`401`) wherever
+  another role is needed. `npm run token:dev -- <email>` prints a token outside production.
+- The logged-in account's own data is under `/api/me`; the owner comes from the token, never from
+  the URL. Where an id is in the URL, ownership is part of the query
+  (`where: { id, clubId }` / `{ id, parentId }`), so a user can never read or change another
+  user's rows, even with a guessed id.
 - 403 vs 404: club and activity data is public, so "this is not yours" (403) reveals nothing.
-  A child of another parent gives **404**, so the API never confirms that a child exists.
-
-**When parent login is added:** add a `requireParent` middleware like `requireClubRepresentative`,
-and in every `/parents/:parentId/...` route check that the logged-in parent is `:parentId`
-(or drop `:parentId` from the URL and take it from the token).
+  A child or an interest of someone else gives **404**, so the API never confirms that it exists.
+- Login gives the same `401` for an unknown email and a wrong password, and checks a dummy hash
+  for an unknown email, so it doesn't reveal who has an account.
 
 ## Data model
 
@@ -96,7 +99,7 @@ differs from it on purpose, the reason is in the table below or in the feature d
 | ---------------------- | ------------------------------------------------------------------------------------------- |
 | `sports`               | Fixed list from the seed, Dutch names, unique name                                          |
 | `sports_clubs`         | `approvalStatus` PENDING/APPROVED/REJECTED, `reviewedBy`; optional contact fields           |
-| `club_representatives` | Unique email, scrypt `passwordHash`; deleting a club with representatives is refused        |
+| `club_representatives` | Unique email, scrypt `passwordHash`, `mustChangePassword`; created by an administrator      |
 | `administrators`       | Unique email, scrypt `passwordHash`; created by script, no sign-up                          |
 | `activities`           | `locationType`, approval status, `reviewedBy`; CHECK constraints; sport/club `Restrict`     |
 | `activity_schedules`   | 1+ weekly slots (`dayOfWeek`, `"HH:mm"` times, not `TIME`); cascade with the activity       |

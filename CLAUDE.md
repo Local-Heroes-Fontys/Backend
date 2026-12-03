@@ -10,11 +10,14 @@ and clubs nearby, see what an activity really costs, and find financial help whe
 barrier (the frontend's tagline: _"Sport ontdekken. Kosten bekijken. Hulp vinden."_). Browsing works
 without an account.
 
-Two kinds of users have accounts:
+Three kinds of users have accounts (see `docs/auth.md`):
 
-- **Parents** register, add their children (only a birth year, optionally a name) and save
-  activities per child.
-- **Club representatives** register their sports club and manage the club's activities and costs.
+- **Parents** sign up, add their children (only a birth year, optionally a name), save activities
+  per child and show interest in activities.
+- **Club representatives** get an account from an administrator and manage their club's details,
+  activities and costs, and follow up on interests.
+- **Administrators** create club accounts, approve or reject new and changed clubs and activities
+  (a changed one is hidden until re-approved) and manage the funds.
 
 This repo is the **REST API**. The React + Vite frontend lives in the sibling repo
 `../Frontend` (organisation `Local-Heroes-Fontys` on GitHub). It is a Fontys group project, so
@@ -31,14 +34,9 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
   - Sports: fixed list from the seed, `GET /api/sports`.
   - Activities (the reference feature): public list with filters and pagination, CRUD for club
     representatives, cost items, DB CHECK constraints. See `docs/activities.md`.
-  - Clubs and representatives: club registration with first representative, list/get, update by
-    own representative; approval status stored but not enforced. See `docs/clubs.md`.
-  - Parents: registration (`POST /api/parents`).
-  - Children: CRUD under `/api/parents/:parentId/children`.
+  - Clubs and representatives: list/get, approval status. See `docs/clubs.md`.
+  - Children and saved activities per child. See `docs/parents-and-children.md`.
   - Shared password hashing (scrypt) in `password.service.ts`.
-  - Saved activities per child: `GET`, `PUT` (201 first save, 200 again) and `DELETE` under
-    `.../children/:childId/saved-activities`. See `docs/parents-and-children.md`.
-- **In review (`Administrator-introduction`):**
   - Administrators: review (approve/reject) clubs and activities under `/api/admin`; parents only
     see approved activities of approved clubs. See `docs/admin.md`.
   - Schema aligned with the stakeholder ERD (Dec 2026): activities have 1+ weekly time slots
@@ -47,11 +45,19 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
   - Interests: parents show interest in an activity, clubs follow up with a status. See
     `docs/interests.md`.
   - Funds (financial help): public list, managed by administrators. See `docs/funds.md`.
+- **In review (`LogIn-endpoints-and-Workflow-allignment`):**
+  - Login for all three roles and parent sign-up under `/api/auth`, `GET /api/auth/me`, password
+    change. See `docs/auth.md`.
+  - Only administrators create clubs (`POST /api/admin/clubs`, APPROVED at once) and add
+    representatives, with a temporary password the representative must change first. The public
+    `POST /api/clubs` is gone.
+  - The logged-in account's own data moved to `/api/me/...` (children, saved activities,
+    interests, own club, own club's activities and interests); the owner comes from the token.
+    `/api/parents/...`, `POST /api/parents`, `PUT /api/clubs/:id` and `/api/interests` are gone.
+  - Parents never see unapproved content: saving or listing a pending activity is hidden too.
 - **Not built yet (known gaps):**
-  - **No login endpoints.** Club representatives and administrators use a JWT from
-    `npm run token:dev`. Parents have no auth at all: the `parentId` comes from the URL, so anyone
-    can call the parent/child/interest routes. When parent login is added, every
-    `/parents/:parentId/...` route must check that the logged-in parent is that parent.
+  - No rate limiting on the login endpoints; no logout/token revocation; no forgotten-password
+    flow (needs email).
   - No email notifications (e.g. to a club when a new interest arrives).
   - No CI pipeline: run the checks below yourself before opening a PR.
 
@@ -95,15 +101,18 @@ Files are named `<feature>.<layer>.ts` with the feature in plural camelCase
    tests) import `prisma`. Services never touch `req`/`res`. Controllers contain no business rules.
 2. **Validate all input in the controller** with a Zod schema's `.parse()`: body, query and URL
    params (`z.coerce.number().int().positive()` for ids). Reuse existing schemas
-   (`common.validator.ts`, `parentIdParamsSchema`, `passwordSchema`, `emailSchema`) instead of
+   (`common.validator.ts`, `idParamsSchema`, `passwordSchema`, `emailSchema`) instead of
    writing the same rule again.
 3. **Expected errors are `AppError(status, message)`**; `errorHandler` turns them (and `ZodError`)
    into `{ "error": { "message", "details"? } }`. Never send internal error details to the client.
    API messages are in English.
 4. **Never send Prisma records to the client.** Map them to a DTO in the service
    (`toXResponse()`); DTO types live in `src/types/`. A password hash never leaves the server.
-5. **Ownership goes in the query's `where`** (`{ id, clubId }`, `{ id, parentId }`) so the check and
-   the write are one operation. The club comes from the database via the token, never from the
+5. **Ownership comes from the token.** The logged-in account's own data is under `/api/me`; use
+   `getParent(req)` / `getClubRepresentative(req)`, never an owner id from the URL or body. Put the
+   owner in the query's `where` (`{ id, clubId }`, `{ id, parentId }`) so the check and the write
+   are one operation. Every non-public route has a `require*` middleware. The club comes from the
+   database via the token, never from the
    body. Someone else's **child** gives 404 (don't reveal it exists); someone else's **club or
    activity** (public data) gives 403.
 6. **Status codes and shapes are consistent:** 201 when something is created, 200 for reads and
@@ -159,6 +168,7 @@ See `docs/contributing.md` for the review checklist.
 - `docs/interests.md` – parents showing interest in an activity, clubs following up
 - `docs/funds.md` – financial help (funds), managed by administrators
 - `docs/admin.md` – administrators, reviewing clubs and activities
+- `docs/auth.md` – accounts, login, temporary passwords, who may do what
 - `docs/testing.md` – test setup, test types, what each feature must test, common problems
 - `docs/contributing.md` – branches, PRs, review checklist, mistakes we have seen in reviews
 - `README.md` – getting started, scripts, project structure

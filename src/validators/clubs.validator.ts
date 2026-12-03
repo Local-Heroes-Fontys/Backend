@@ -16,7 +16,7 @@ const phoneSchema = z
   .regex(/^\+?[0-9][0-9 ()-]{5,18}$/, 'Use a phone number like 040 123 4567');
 
 /**
- * The club details, for registering and for PUT (which replaces all of them, so leaving out an
+ * The club details, for creating and for PUT (which replaces all of them, so leaving out an
  * optional field on PUT clears it). Only the name and address are required: a club may choose not
  * to share a description or contact details. Unknown fields (such as `approvalStatus`) are removed:
  * a club can't approve itself.
@@ -30,19 +30,26 @@ export const clubBodySchema = z.object({
   contactEmail: optionalText(emailSchema),
 });
 
-/** Body for POST /api/clubs: the club and the representative who manages it. */
-export const registerClubBodySchema = z.object({
+/**
+ * A representative created by an administrator. The administrator chooses a temporary password and
+ * passes it on; the representative must replace it at the first login.
+ */
+export const newRepresentativeBodySchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: emailSchema,
+  temporaryPassword: passwordSchema,
+});
+
+/** Body for POST /api/admin/clubs: the club and the representative who will manage it. */
+export const createClubBodySchema = z.object({
   club: clubBodySchema,
-  representative: z.object({
-    name: z.string().trim().min(2).max(100),
-    email: emailSchema,
-    password: passwordSchema,
-  }),
+  representative: newRepresentativeBodySchema,
 });
 
 export const listClubsQuerySchema = paginationQuerySchema;
 export const clubIdParamsSchema = idParamsSchema;
 
 export type ClubInput = z.infer<typeof clubBodySchema>;
-export type RegisterClubInput = z.infer<typeof registerClubBodySchema>;
+export type CreateClubInput = z.infer<typeof createClubBodySchema>;
+export type NewRepresentativeInput = z.infer<typeof newRepresentativeBodySchema>;
 export type ListClubsQuery = z.infer<typeof listClubsQuerySchema>;

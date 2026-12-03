@@ -6,6 +6,10 @@ import { hashPassword } from '../src/services/password.service';
 // Dutch, because these names are shown to parents as-is.
 const SPORTS = ['Voetbal', 'Zwemmen', 'Tennis', 'Basketbal', 'Judo'];
 
+// The password of the demo accounts below. Only for local development: they are never created in
+// production.
+const DEMO_PASSWORD = 'demo-wachtwoord';
+
 async function seedSports() {
   for (const name of SPORTS) {
     await prisma.sport.upsert({ where: { name }, update: {}, create: { name } });
@@ -16,7 +20,19 @@ async function seedSports() {
 // (see `npm run token:dev`). Approved, so it looks like a real club. Never created in production.
 async function seedDemoClub() {
   const email = 'vertegenwoordiger@demo-club.nl';
-  if (await prisma.clubRepresentative.findUnique({ where: { email } })) return;
+  const existing = await prisma.clubRepresentative.findUnique({ where: { email } });
+  if (existing) {
+    // A demo club from before passwords existed got an empty hash from the migration
+    // *_complete_clubs_and_representatives, so nobody could log in with it. The one exception to
+    // "never overwrite": give the demo account its demo password back.
+    if (!existing.passwordHash) {
+      await prisma.clubRepresentative.update({
+        where: { email },
+        data: { passwordHash: await hashPassword(DEMO_PASSWORD), mustChangePassword: false },
+      });
+    }
+    return;
+  }
 
   await prisma.sportsClub.create({
     data: {
@@ -31,7 +47,7 @@ async function seedDemoClub() {
         create: {
           name: 'Demo Vertegenwoordiger',
           email,
-          passwordHash: await hashPassword('demo-wachtwoord'),
+          passwordHash: await hashPassword(DEMO_PASSWORD),
         },
       },
     },
@@ -45,7 +61,7 @@ async function seedDemoAdministrator() {
   if (await prisma.administrator.findUnique({ where: { email } })) return;
 
   await prisma.administrator.create({
-    data: { name: 'Demo Beheerder', email, passwordHash: await hashPassword('demo-wachtwoord') },
+    data: { name: 'Demo Beheerder', email, passwordHash: await hashPassword(DEMO_PASSWORD) },
   });
 }
 

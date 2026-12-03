@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { CostFrequency, LocationType, Weekday } from '../generated/prisma/enums';
+import { ApprovalStatus, CostFrequency, LocationType, Weekday } from '../generated/prisma/enums';
 import { idParamsSchema, paginationQuerySchema } from './common.validator';
 
 // "HH:mm", 24-hour, e.g. "09:00" or "18:30".
@@ -92,7 +92,13 @@ export const listActivitiesQuerySchema = paginationQuerySchema.extend({
   age: z.coerce.number().int().min(0).max(99).optional(),
 });
 
+/** For GET /api/me/club/activities: the club's own activities, optionally one status. */
+export const ownActivitiesQuerySchema = paginationQuerySchema.extend({
+  approvalStatus: z.enum(ApprovalStatus).optional(),
+});
+
 export const activityIdParamsSchema = idParamsSchema;
 
 export type ActivityInput = z.infer<typeof activityBodySchema>;
 export type ListActivitiesQuery = z.infer<typeof listActivitiesQuerySchema>;
+export type OwnActivitiesQuery = z.infer<typeof ownActivitiesQuerySchema>;

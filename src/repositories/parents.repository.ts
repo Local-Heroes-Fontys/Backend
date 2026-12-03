@@ -26,3 +26,7 @@ export async function createParent(data: CreateParentData) {
 function isDuplicateEmail(err: unknown) {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }
+
+export async function updatePasswordHash(id: number, passwordHash: string): Promise<void> {
+  await prisma.parent.update({ where: { id }, data: { passwordHash } });
+}

@@ -1,10 +1,153 @@
 {
   "info": {
     "name": "Local Heroes – Interests",
-    "description": "Requests for interests (see docs/interests.md): a parent shows interest in an activity, the club follows up.\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Register a parent and add a child (parents collection), and fill in `parentId` and `childId`.\n3. Create an activity with the demo club (activities collection), approve it as administrator (`PUT /admin/activities/:id/approval-status`), and fill in `activityId`.\n4. Run `npm run token:dev -- vertegenwoordiger@demo-club.nl` and paste the output into `token`.\n\nRun the requests from top to bottom: \"Show interest\" saves the new id in `interestId`.",
+    "description": "Interests (see docs/interests.md): a parent shows interest in an activity, the club follows up.\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Fill in `activityId` with an APPROVED activity of the demo club, and `childId` with a child of the parent (parents collection).\n\nRun from top to bottom: the logins save the tokens, \"Show interest\" saves `interestId`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
+    {
+      "name": "Log in",
+      "item": [
+        {
+          "name": "Sign up as a parent",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.collectionVariables.set('email', `ouder-${Date.now()}@example.com`);"]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Is a parent', () => pm.expect(pm.response.json().account.role).to.eql('parent'));",
+                  "pm.collectionVariables.set('parentToken', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/parents/signup",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "parents", "signup"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"een-goed-wachtwoord\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Log in as the demo club representative",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/club-representatives/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "club-representatives", "login"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"vertegenwoordiger@demo-club.nl\",\n  \"password\": \"demo-wachtwoord\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Add child",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('childId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/children",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "children"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sam\",\n  \"birthYear\": 2017\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
     {
       "name": "Parent",
       "item": [
@@ -26,7 +169,14 @@
           "request": {
             "method": "POST",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [
               {
@@ -35,9 +185,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/parents/{{parentId}}/interests",
+              "raw": "{{baseUrl}}/me/interests",
               "host": ["{{baseUrl}}"],
-              "path": ["parents", "{{parentId}}", "interests"]
+              "path": ["me", "interests"]
             },
             "body": {
               "mode": "raw",
@@ -64,7 +214,14 @@
           "request": {
             "method": "POST",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [
               {
@@ -73,9 +230,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/parents/{{parentId}}/interests",
+              "raw": "{{baseUrl}}/me/interests",
               "host": ["{{baseUrl}}"],
-              "path": ["parents", "{{parentId}}", "interests"]
+              "path": ["me", "interests"]
             },
             "body": {
               "mode": "raw",
@@ -95,23 +252,27 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Has a data list', () => pm.expect(pm.response.json().data).to.be.an('array'));"
-                ]
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
               }
             }
           ],
           "request": {
             "method": "GET",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/parents/{{parentId}}/interests",
+              "raw": "{{baseUrl}}/me/interests",
               "host": ["{{baseUrl}}"],
-              "path": ["parents", "{{parentId}}", "interests"]
+              "path": ["me", "interests"]
             }
           }
         },
@@ -129,6 +290,51 @@
           "request": {
             "method": "POST",
             "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/me/interests",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "interests"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activityId\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Show interest without a token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
               "type": "noauth"
             },
             "header": [
@@ -138,13 +344,13 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/parents/{{parentId}}/interests",
+              "raw": "{{baseUrl}}/me/interests",
               "host": ["{{baseUrl}}"],
-              "path": ["parents", "{{parentId}}", "interests"]
+              "path": ["me", "interests"]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"activityId\": 999999\n}",
+              "raw": "{\n  \"activityId\": {{activityId}}\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -165,10 +371,7 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Is paginated', () => pm.expect(pm.response.json().pagination).to.be.an('object'));"
-                ]
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
               }
             }
           ],
@@ -186,9 +389,9 @@
             },
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/interests",
+              "raw": "{{baseUrl}}/me/club/interests",
               "host": ["{{baseUrl}}"],
-              "path": ["interests"]
+              "path": ["me", "club", "interests"]
             }
           }
         },
@@ -217,9 +420,15 @@
             },
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/interests?status=NEW",
+              "raw": "{{baseUrl}}/me/club/interests?status=NEW",
               "host": ["{{baseUrl}}"],
-              "path": ["interests?status=NEW"]
+              "path": ["me", "club", "interests"],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "NEW"
+                }
+              ]
             }
           }
         },
@@ -256,9 +465,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/interests/{{interestId}}/status",
+              "raw": "{{baseUrl}}/me/club/interests/{{interestId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["interests", "{{interestId}}", "status"]
+              "path": ["me", "club", "interests", "{{interestId}}", "status"]
             },
             "body": {
               "mode": "raw",
@@ -268,30 +477,6 @@
                   "language": "json"
                 }
               }
-            }
-          }
-        },
-        {
-          "name": "List without token (401)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
-              }
-            }
-          ],
-          "request": {
-            "method": "GET",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/interests",
-              "host": ["{{baseUrl}}"],
-              "path": ["interests"]
             }
           }
         },
@@ -325,9 +510,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/interests/{{interestId}}/status",
+              "raw": "{{baseUrl}}/me/club/interests/{{interestId}}/status",
               "host": ["{{baseUrl}}"],
-              "path": ["interests", "{{interestId}}", "status"]
+              "path": ["me", "club", "interests", "{{interestId}}", "status"]
             },
             "body": {
               "mode": "raw",
@@ -337,6 +522,37 @@
                   "language": "json"
                 }
               }
+            }
+          }
+        },
+        {
+          "name": "List with a parent's token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/me/club/interests",
+              "host": ["{{baseUrl}}"],
+              "path": ["me", "club", "interests"]
             }
           }
         }
@@ -359,13 +575,20 @@
           "request": {
             "method": "DELETE",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/parents/{{parentId}}/interests/{{interestId}}",
+              "raw": "{{baseUrl}}/me/interests/{{interestId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["parents", "{{parentId}}", "interests", "{{interestId}}"]
+              "path": ["me", "interests", "{{interestId}}"]
             }
           }
         },
@@ -383,13 +606,20 @@
           "request": {
             "method": "DELETE",
             "auth": {
-              "type": "noauth"
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{parentToken}}",
+                  "type": "string"
+                }
+              ]
             },
             "header": [],
             "url": {
-              "raw": "{{baseUrl}}/parents/{{parentId}}/interests/{{interestId}}",
+              "raw": "{{baseUrl}}/me/interests/{{interestId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["parents", "{{parentId}}", "interests", "{{interestId}}"]
+              "path": ["me", "interests", "{{interestId}}"]
             }
           }
         }
@@ -402,12 +632,16 @@
       "value": "http://localhost:3000/api"
     },
     {
-      "key": "token",
-      "value": "PASTE_OUTPUT_OF_npm_run_token:dev_HERE"
+      "key": "email",
+      "value": "ouder@example.com"
     },
     {
-      "key": "parentId",
-      "value": "1"
+      "key": "parentToken",
+      "value": ""
+    },
+    {
+      "key": "token",
+      "value": ""
     },
     {
       "key": "childId",

@@ -15,6 +15,16 @@ export const activityInclude = {
 
 export type ActivityWithRelations = Prisma.ActivityGetPayload<{ include: typeof activityInclude }>;
 
+/**
+ * What parents may see: an APPROVED activity of an APPROVED club. A changed activity is PENDING
+ * again, so it disappears until an administrator approves the change. Used by every list that
+ * shows activities to parents (saved activities, interests), so unreviewed text never reaches them.
+ */
+export const visibleToParentsWhere = {
+  approvalStatus: 'APPROVED',
+  club: { approvalStatus: 'APPROVED' },
+} satisfies Prisma.ActivityWhereInput;
+
 interface ActivityFilters {
   sportId?: number;
   clubId?: number;
@@ -43,7 +53,7 @@ export async function findActivities({
     minAge: { lte: age },
     maxAge: { gte: age },
     approvalStatus,
-    club: onlyApprovedClubs ? { approvalStatus: 'APPROVED' } : undefined,
+    club: onlyApprovedClubs ? visibleToParentsWhere.club : undefined,
   };
 
   // $transaction with an array runs both queries on the same snapshot, so `total` matches the page.
@@ -62,11 +72,6 @@ export async function findActivities({
 
 export function findActivityById(id: number) {
   return prisma.activity.findUnique({ where: { id }, include: activityInclude });
-}
-
-/** Only checks that the activity exists, without loading its sport, club and cost items. */
-export async function activityExists(id: number): Promise<boolean> {
-  return (await prisma.activity.findUnique({ where: { id }, select: { id: true } })) !== null;
 }
 
 // A "nested write" (`costItems: { create: ... }`) saves the activity with all its time slots and

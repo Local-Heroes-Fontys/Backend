@@ -1,12 +1,10 @@
 import { z } from 'zod';
 
-import { parentIdParamsSchema } from './children.validator';
-
-// EN: URL parameters are always text, so z.coerce first turns "5" into 5. The parentId rule comes
-// from the children validator, so it is the same everywhere.
-// NL: URL-parameters zijn altijd tekst, dus z.coerce maakt eerst van "5" het getal 5. De regel voor
-// parentId komt uit de validator van kinderen, zodat die overal gelijk is.
-export const childParamsSchema = parentIdParamsSchema.extend({
+// EN: URL parameters are always text, so z.coerce first turns "5" into 5. The parent is not in the
+// URL: it comes from the token (see requireParent).
+// NL: URL-parameters zijn altijd tekst, dus z.coerce maakt eerst van "5" het getal 5. De ouder staat
+// niet in de URL: die komt uit het token (zie requireParent).
+export const childParamsSchema = z.object({
   childId: z.coerce.number().int().positive(),
 });
 

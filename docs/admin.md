@@ -1,7 +1,9 @@
 # Administrators: reviewing clubs and activities
 
-Administrators decide what parents get to see. Every new club and every new activity starts as
-`PENDING`; an administrator approves (`APPROVED`) or rejects (`REJECTED`) it.
+Administrators decide what parents get to see. They create the club accounts (an administrator's
+club is `APPROVED` at once, see [clubs.md](clubs.md)). Every new activity starts as `PENDING`, and
+so does every changed club or activity; an administrator approves (`APPROVED`) or rejects
+(`REJECTED`) it. Until then parents don't see it.
 
 ## What parents see
 
@@ -14,7 +16,7 @@ Anything else is left out of the lists and is a `404` on the detail endpoints, a
 exist. So approving an activity of a club that is still pending does not publish it yet: it appears
 as soon as the club is approved too.
 
-When a club representative changes their club (`PUT /api/clubs/:id`) or an activity
+When a club representative changes their club (`PUT /api/me/club`) or an activity
 (`PUT /api/activities/:id`), it goes back to `PENDING`, because the new content has not been
 reviewed. Changing a club therefore hides its activities until the club is approved again.
 
@@ -53,11 +55,8 @@ adds `beheerder@localheroes.nl`.
 
 ## Logging in
 
-There is no login endpoint yet (the same as for club representatives). Get a token with:
-
-```bash
-npm run token:dev -- beheerder@localheroes.nl
-```
+`POST /api/auth/administrators/login` with email and password (see [auth.md](auth.md)). Locally,
+`npm run token:dev -- beheerder@localheroes.nl` prints a token without the password.
 
 Tokens carry a role. An administrator's token is refused on the representative endpoints, and a
 representative's token is refused on `/api/admin`, so a club can never approve itself. The
@@ -101,7 +100,4 @@ club to take it offline. The response is the updated club or activity.
 ## Not part of this feature
 
 - **A reason for rejecting**, so the club knows what to change.
-- **Showing a club its own pending or rejected items.** The public endpoints hide them, also from
-  the club itself; the club does get the item back from its own `POST`/`PUT`. A "my club" endpoint
-  for representatives can show everything of their own club later.
-- **Logging in** with the administrator's password. Until then, use `npm run token:dev`.
+- **Removing clubs or representatives**: the administrator can create them, not delete them yet.

@@ -1,7 +1,7 @@
 import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
 import type { InterestStatus } from '../generated/prisma/enums';
-import { activityInclude } from './activities.repository';
+import { activityInclude, visibleToParentsWhere } from './activities.repository';
 
 // What the parent sees: the full activity, so the service can build the same activity response as
 // GET /activities.
@@ -57,10 +57,12 @@ export async function createInterest(parentId: number, activityId: number, child
   }
 }
 
-// Newest first. The id breaks ties, so the order is the same every time.
+// Newest first. The id breaks ties, so the order is the same every time. Only activities parents may
+// see: one that is being reviewed again is left out until it is approved, so unreviewed changes
+// never reach parents. The club still sees the interest.
 export function findParentInterests(parentId: number) {
   return prisma.interest.findMany({
-    where: { parentId },
+    where: { parentId, activity: visibleToParentsWhere },
     include: parentInterestInclude,
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
   });

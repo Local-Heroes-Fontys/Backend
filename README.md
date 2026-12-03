@@ -17,6 +17,7 @@ feature follows. The details are in [docs/](docs/):
 | [interests.md](docs/interests.md)                       | Parents showing interest, clubs following up       |
 | [funds.md](docs/funds.md)                               | Financial help (funds), managed by administrators  |
 | [admin.md](docs/admin.md)                               | Administrators reviewing clubs and activities      |
+| [auth.md](docs/auth.md)                                 | Accounts, login, who may do what                   |
 | [testing.md](docs/testing.md)                           | Test setup and what to test                        |
 | [contributing.md](docs/contributing.md)                 | Branches, PRs, review checklist                    |
 
@@ -68,7 +69,7 @@ Check that it works by opening <http://localhost:3000/api/health>. You should se
 | `npm run db:deploy`                      | Apply all migrations that haven't run yet                                 |
 | `npm run db:seed`                        | Add the start data (never deletes anything)                               |
 | `npm run db:studio`                      | Browse the database in your browser                                       |
-| `npm run token:dev -- <email>`           | Print a login token for a representative or administrator (dev only)      |
+| `npm run token:dev -- <email>`           | Print a login token for any account without its password (dev only)       |
 | `npm run admin:create -- <email> <name>` | Create an administrator (password in `ADMIN_PASSWORD`), see docs/admin.md |
 
 `npm test` uses the separate `local_heroes_test` database, so MySQL must be running. Your

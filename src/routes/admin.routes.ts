@@ -11,6 +11,10 @@ adminRoutes.use(requireAdministrator);
 
 adminRoutes.get('/clubs', adminController.listClubs);
 adminRoutes.get('/clubs/:id', adminController.getClub);
+// Only administrators create club accounts. The club is APPROVED at once; the representative gets a
+// temporary password and must change it at the first login.
+adminRoutes.post('/clubs', adminController.createClub);
+adminRoutes.post('/clubs/:id/representatives', adminController.addRepresentative);
 adminRoutes.put('/clubs/:id/approval-status', adminController.reviewClub);
 
 adminRoutes.get('/activities', adminController.listActivities);

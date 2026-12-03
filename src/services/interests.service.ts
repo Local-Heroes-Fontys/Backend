@@ -6,7 +6,6 @@ import type {
   ParentInterestRecord,
 } from '../repositories/interests.repository';
 import * as interestsRepository from '../repositories/interests.repository';
-import * as parentsRepository from '../repositories/parents.repository';
 import type { AuthenticatedRepresentative } from '../types/auth.types';
 import type { PaginatedResponse } from '../types/common.types';
 import type { ClubInterestResponse, ParentInterestResponse } from '../types/interests.types';
@@ -17,8 +16,7 @@ import type {
 import { isVisibleToParents, toActivityResponse } from './activities.service';
 
 // A parent shows interest in an activity; the club of that activity sees it and follows up.
-// For now the parent comes from the URL, like for children. Once parents can log in, a check is
-// added that the logged-in parent is this parent.
+// The parent and the club always come from the token, never from the request.
 // An interest is private data of a family, so someone else's interest is always a 404 (also for a
 // club asking about an interest in another club's activity).
 
@@ -30,7 +28,6 @@ export async function createInterest(
   parentId: number,
   { activityId, childId }: CreateInterestInput,
 ): Promise<ParentInterestResponse> {
-  await assertParentExists(parentId);
   // A child of another parent: "not found", so we don't reveal that the child exists.
   if (childId !== null && !(await childrenRepository.findOwnChild(parentId, childId))) {
     throw new AppError(404, 'Child not found');
@@ -51,14 +48,12 @@ export async function createInterest(
 }
 
 export async function listParentInterests(parentId: number): Promise<ParentInterestResponse[]> {
-  await assertParentExists(parentId);
   const interests = await interestsRepository.findParentInterests(parentId);
   return interests.map(toParentInterestResponse);
 }
 
 /** Withdraws the interest: the club no longer sees it. */
 export async function deleteInterest(parentId: number, id: number): Promise<void> {
-  await assertParentExists(parentId);
   if (!(await interestsRepository.deleteOwnInterest(parentId, id))) {
     throw interestNotFound();
   }
@@ -102,12 +97,6 @@ export async function updateInterestStatus(
 }
 
 // ---------------------------------------------------------------------------
-
-async function assertParentExists(parentId: number) {
-  if (!(await parentsRepository.findParentById(parentId))) {
-    throw new AppError(404, 'Parent not found');
-  }
-}
 
 function interestNotFound() {
   return new AppError(404, 'Interest not found');

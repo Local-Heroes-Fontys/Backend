@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { idParamsSchema } from './common.validator';
+
 // A child is 18 or younger. With only a year we can't be more precise than the calendar year.
 const MAX_AGE = 18;
 
@@ -26,13 +28,7 @@ export const childBodySchema = z.object({
     ),
 });
 
-// URL parameters are always text, so z.coerce first turns "5" into 5.
-export const parentIdParamsSchema = z.object({
-  parentId: z.coerce.number().int().positive(),
-});
-
-export const childIdParamsSchema = parentIdParamsSchema.extend({
-  id: z.coerce.number().int().positive(),
-});
+// The parent is never in the URL: it comes from the token (see requireParent).
+export const childIdParamsSchema = idParamsSchema;
 
 export type ChildInput = z.infer<typeof childBodySchema>;

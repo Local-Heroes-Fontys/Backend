@@ -22,6 +22,11 @@ export async function requireClubRepresentative(req: Request, _res: unknown, nex
   if (!representative) {
     throw new AppError(401, 'Invalid or expired token');
   }
+  // An account made by an administrator starts with a temporary password that the administrator
+  // knows. Nothing else is allowed until the representative chose their own (PUT /api/auth/password).
+  if (representative.mustChangePassword) {
+    throw new AppError(403, 'Change your temporary password first');
+  }
 
   req.clubRepresentative = { id: representative.id, clubId: representative.clubId };
   next();

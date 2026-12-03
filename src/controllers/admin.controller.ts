@@ -10,6 +10,7 @@ import {
   adminListClubsQuerySchema,
   reviewBodySchema,
 } from '../validators/admin.validator';
+import { createClubBodySchema, newRepresentativeBodySchema } from '../validators/clubs.validator';
 import { fundBodySchema, fundIdParamsSchema } from '../validators/funds.validator';
 
 // Each handler: validate the input with `.parse()`, call the service, send the result.
@@ -22,6 +23,17 @@ export async function listClubs(req: Request, res: Response) {
 export async function getClub(req: Request, res: Response) {
   const { id } = adminIdParamsSchema.parse(req.params);
   res.json(await clubsService.getClubForAdmin(id));
+}
+
+export async function createClub(req: Request, res: Response) {
+  const input = createClubBodySchema.parse(req.body);
+  res.status(201).json(await clubsService.createClub(input, getAdministrator(req)));
+}
+
+export async function addRepresentative(req: Request, res: Response) {
+  const { id } = adminIdParamsSchema.parse(req.params);
+  const input = newRepresentativeBodySchema.parse(req.body);
+  res.status(201).json(await clubsService.addRepresentative(id, input));
 }
 
 export async function reviewClub(req: Request, res: Response) {

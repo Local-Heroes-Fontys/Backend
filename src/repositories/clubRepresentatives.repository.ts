@@ -1,4 +1,6 @@
 import { prisma } from '../db/prisma';
+import { Prisma } from '../generated/prisma/client';
+import type { NewRepresentativeData } from '../types/clubs.types';
 
 // These records contain the password hash, so they must never be sent to the client as-is.
 
@@ -8,4 +10,26 @@ export function findRepresentativeById(id: number) {
 
 export function findRepresentativeByEmail(email: string) {
   return prisma.clubRepresentative.findUnique({ where: { email } });
+}
+
+/**
+ * Adds a representative to an existing club. Returns null when the email is taken: the unique index
+ * decides, so this also holds for two requests at the same moment.
+ */
+export async function createRepresentative(clubId: number, data: NewRepresentativeData) {
+  try {
+    return await prisma.clubRepresentative.create({ data: { ...data, clubId } });
+  } catch (err) {
+    // P2002 is Prisma's error code for "unique constraint failed"; email is the only unique field.
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return null;
+    throw err;
+  }
+}
+
+/** The representative chose their own password, so it is no longer a temporary one. */
+export async function updatePasswordHash(id: number, passwordHash: string): Promise<void> {
+  await prisma.clubRepresentative.update({
+    where: { id },
+    data: { passwordHash, mustChangePassword: false },
+  });
 }
