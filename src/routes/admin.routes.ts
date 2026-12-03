@@ -31,3 +31,9 @@ adminRoutes.put('/parents/:id/blocked', adminController.setParentBlocked);
 adminRoutes.post('/funds', adminController.createFund);
 adminRoutes.put('/funds/:id', adminController.updateFund);
 adminRoutes.delete('/funds/:id', adminController.deleteFund);
+
+// The sports clubs choose for activities and parents choose as favourites. Reading is public under
+// /api/sports. A sport that activities still use can't be deleted (409).
+adminRoutes.post('/sports', adminController.createSport);
+adminRoutes.put('/sports/:id', adminController.updateSport);
+adminRoutes.delete('/sports/:id', adminController.deleteSport);

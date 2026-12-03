@@ -63,7 +63,7 @@ The details, with all login endpoints, are in [auth.md](auth.md).
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Anyone              | Nothing needed for sports, clubs, funds, parent sign-up and login, and a **preview** (2 items) of the activity list                            |
 | Any logged-in       | `requireAccount` (any role, account checked in the database) for the activity details; `optionalAccount` on the list shows more when logged in |
-| Parent              | `Bearer` JWT from `/api/auth/parents/login`; `requireParent` loads the parent from the database                                                |
+| Parent              | `Bearer` JWT from `/api/auth/login`; `requireParent` loads the parent from the database                                                        |
 | Club representative | `Bearer` JWT; `requireClubRepresentative` loads the representative **and their club from the database**; 403 while the password is temporary   |
 | Administrator       | `Bearer` JWT; `requireAdministrator` loads the administrator from the database                                                                 |
 
@@ -91,6 +91,7 @@ Sport 1 ──── * Activity * ──── 1 SportsClub 1 ──── * Clu
 
 Administrator 0..1 ──── * SportsClub, * Activity   (reviewedBy)
 Fund                                                (stands alone)
+AccountEmail 1 ──── 1 Parent | ClubRepresentative | Administrator   (one email, one account)
 ```
 
 The source of truth is the ERD agreed with the stakeholder (December 2026). Where the schema
@@ -98,7 +99,7 @@ differs from it on purpose, the reason is in the table below or in the feature d
 
 | Table                    | Key points                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------------- |
-| `sports`                 | Fixed list from the seed, Dutch names, unique name                                          |
+| `sports`                 | Managed by administrators (seed fills an empty table), Dutch names, unique name             |
 | `sports_clubs`           | `approvalStatus` (created APPROVED), `reviewedBy`, `blockedAt`; optional contact fields     |
 | `club_representatives`   | Unique email, scrypt `passwordHash`, `mustChangePassword`; created by an administrator      |
 | `administrators`         | Unique email, scrypt `passwordHash`; created by script, no sign-up                          |
@@ -111,11 +112,12 @@ differs from it on purpose, the reason is in the table below or in the feature d
 | `saved_activities`       | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity |
 | `interests`              | Parent + activity + optional child, `status`; unique per trio; cascade with all three       |
 | `funds`                  | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed     |
+| `account_emails`         | Every account's email as primary key + a link to its one account; cascade with the account  |
 
 Delete rules, chosen on purpose:
 
 - **Cascade** where the row has no meaning without its owner: time slots, cost items, children,
-  saved activities, interests.
+  saved activities, interests, an account's email registration.
 - **Restrict** where a delete would destroy other people's data by accident: a sport or club that
   still has activities, a club that still has representatives.
 

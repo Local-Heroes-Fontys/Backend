@@ -59,7 +59,8 @@ model ClubRepresentative {
   // must choose their own password before they can do anything else. Existing accounts: false.
   mustChangePassword Boolean @default(false)
 
-  club SportsClub @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  club         SportsClub    @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  accountEmail AccountEmail?
 
   @@map("club_representatives")
 }
@@ -89,8 +90,31 @@ model Administrator {
 
   reviewedClubs      SportsClub[]
   reviewedActivities Activity[]
+  accountEmail       AccountEmail?
 
   @@map("administrators")
+}
+
+// ---------------------------------------------------------------------------
+// Account emails
+// ---------------------------------------------------------------------------
+
+// Every email that has an account, of any role. The email is the primary key, so the database
+// refuses the same email for a parent and a club representative (or any two accounts), also when
+// two requests arrive at the same moment. One login form works because of this: the email alone
+// says which account logs in. Each row points to exactly one account (set by the repositories, see
+// accounts.repository.ts) and is deleted together with it.
+model AccountEmail {
+  email                String @id @db.VarChar(254)
+  parentId             Int?   @unique
+  clubRepresentativeId Int?   @unique
+  administratorId      Int?   @unique
+
+  parent             Parent?             @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  clubRepresentative ClubRepresentative? @relation(fields: [clubRepresentativeId], references: [id], onDelete: Cascade)
+  administrator      Administrator?      @relation(fields: [administratorId], references: [id], onDelete: Cascade)
+
+  @@map("account_emails")
 }
 
 // ---------------------------------------------------------------------------
@@ -113,8 +137,9 @@ model Parent {
   // from clubs. NULL = not blocked. Nothing is deleted, so unblocking restores everything.
   blockedAt    DateTime?
 
-  children  Child[]
-  interests Interest[]
+  children     Child[]
+  interests    Interest[]
+  accountEmail AccountEmail?
 
   @@map("parents")
 }

@@ -2,6 +2,7 @@ import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
 import type { ApprovalStatus } from '../generated/prisma/enums';
 import type { ClubData, NewRepresentativeData } from '../types/clubs.types';
+import { registerEmail } from './accounts.repository';
 
 interface ClubFilters {
   /** Leave out to get clubs with any status (only for administrators). */
@@ -45,6 +46,7 @@ export function createClubWithRepresentative(
   return prisma.clubRepresentative.create({
     data: {
       ...representative,
+      accountEmail: registerEmail(representative.email),
       club: {
         create: {
           ...club,

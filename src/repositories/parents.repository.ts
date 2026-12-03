@@ -1,28 +1,27 @@
 import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
 import type { CreateParentData, ParentProfileData } from '../types/parents.types';
-
-export function findParentByEmail(email: string) {
-  return prisma.parent.findUnique({ where: { email } });
-}
+import { registerEmail } from './accounts.repository';
 
 export function findParentById(id: number) {
   return prisma.parent.findUnique({ where: { id } });
 }
 
-// Returns null when the email is already taken. The unique index decides, so this also holds when
-// two requests with the same email arrive at the same time.
+// Returns null when the email is already taken, by an account of any role. The unique keys decide,
+// so this also holds when two requests with the same email arrive at the same time.
 export async function createParent(data: CreateParentData) {
   try {
-    return await prisma.parent.create({ data });
+    return await prisma.parent.create({
+      data: { ...data, accountEmail: registerEmail(data.email) },
+    });
   } catch (err) {
     if (isDuplicateEmail(err)) return null;
     throw err;
   }
 }
 
-// P2002 is Prisma's error code for "unique constraint failed". Email is the only unique field
-// that is written here.
+// P2002 is Prisma's error code for "unique constraint failed". The email (in parents or in
+// account_emails) is the only unique value written here.
 function isDuplicateEmail(err: unknown) {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
 }

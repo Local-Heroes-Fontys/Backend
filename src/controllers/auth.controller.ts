@@ -2,7 +2,6 @@ import type { Request, Response } from 'express';
 
 import { getAccount } from '../middleware/requireAccount';
 import * as authService from '../services/auth.service';
-import type { Role } from '../services/auth.service';
 import {
   changePasswordBodySchema,
   loginBodySchema,
@@ -16,17 +15,11 @@ export async function signupParent(req: Request, res: Response) {
   res.status(201).json(await authService.signupParent(input));
 }
 
-/** One handler per role, so each login screen has its own URL and can't log in as another role. */
-function loginAs(role: Role) {
-  return async (req: Request, res: Response) => {
-    const input = loginBodySchema.parse(req.body);
-    res.json(await authService.login(role, input));
-  };
+/** One login for every role; the response says which role the account has. */
+export async function login(req: Request, res: Response) {
+  const input = loginBodySchema.parse(req.body);
+  res.json(await authService.login(input));
 }
-
-export const loginParent = loginAs('parent');
-export const loginClubRepresentative = loginAs('club_representative');
-export const loginAdministrator = loginAs('administrator');
 
 export async function getMe(req: Request, res: Response) {
   res.json(await authService.getAccount(getAccount(req)));

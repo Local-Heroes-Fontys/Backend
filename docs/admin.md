@@ -7,6 +7,8 @@ or sends it back with a note (`NEEDS_CHANGES`, see [Endpoints](#endpoints)). Unt
 parents don't see it.
 
 A club edits its own details (`PUT /api/me/club`) **without review**: the change is online at once.
+Administrators also manage the **sports** list and the **funds** (see
+[activities.md](activities.md#managing-sports-administrators) and [funds.md](funds.md)).
 Separately from reviewing, an administrator can **block** a parent or a whole club when needed (see
 [Blocking](#blocking)).
 
@@ -66,7 +68,7 @@ adds `beheerder@localheroes.nl`.
 
 ## Logging in
 
-`POST /api/auth/administrators/login` with email and password (see [auth.md](auth.md)). Locally,
+`POST /api/auth/login` with email and password, like every account (see [auth.md](auth.md)). Locally,
 `npm run token:dev -- beheerder@localheroes.nl` prints a token without the password.
 
 Tokens carry a role. An administrator's token is refused on the representative endpoints, and a

@@ -1,6 +1,7 @@
 import { AppError } from '../errors/AppError';
 import { Prisma } from '../generated/prisma/client';
 import type { SportsClub } from '../generated/prisma/client';
+import * as accountsRepository from '../repositories/accounts.repository';
 import * as clubRepresentativesRepository from '../repositories/clubRepresentatives.repository';
 import * as clubsRepository from '../repositories/clubs.repository';
 import type { AuthenticatedAdministrator, AuthenticatedRepresentative } from '../types/auth.types';
@@ -18,9 +19,8 @@ import type {
   ListClubsQuery,
   NewRepresentativeInput,
 } from '../validators/clubs.validator';
+import { EMAIL_TAKEN } from './auth.service';
 import * as passwordService from './password.service';
-
-const EMAIL_TAKEN = 'A club representative with this email already exists';
 
 /**
  * For administrators: creates a club (APPROVED) with its first representative. There is no public
@@ -30,7 +30,8 @@ export async function createClub(
   { club, representative }: CreateClubInput,
   administrator: AuthenticatedAdministrator,
 ): Promise<CreateClubResponse> {
-  if (await clubRepresentativesRepository.findRepresentativeByEmail(representative.email)) {
+  // One email, one account: also refused when a parent or an administrator has this email.
+  if (await accountsRepository.isEmailInUse(representative.email)) {
     throw new AppError(409, EMAIL_TAKEN);
   }
 
@@ -62,7 +63,7 @@ export async function addRepresentative(
   if (!(await clubsRepository.findClubById(clubId))) {
     throw new AppError(404, 'Club not found');
   }
-  if (await clubRepresentativesRepository.findRepresentativeByEmail(input.email)) {
+  if (await accountsRepository.isEmailInUse(input.email)) {
     throw new AppError(409, EMAIL_TAKEN);
   }
   const representative = await clubRepresentativesRepository.createRepresentative(

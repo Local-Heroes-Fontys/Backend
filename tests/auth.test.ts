@@ -6,14 +6,21 @@ import { app } from '../src/app';
 import { env } from '../src/config/env';
 import { prisma } from '../src/db/prisma';
 import { createParent } from '../src/repositories/parents.repository';
-import { createParentToken, createRepresentativeToken } from '../src/services/auth.service';
+import { createRepresentative } from '../src/repositories/clubRepresentatives.repository';
+import {
+  createAdministratorToken,
+  createParentToken,
+  createRepresentativeToken,
+} from '../src/services/auth.service';
 import { hashPassword, verifyPassword } from '../src/services/password.service';
 import { as } from './helpers/api';
 
 // Tests for sign-up, login and passwords (/api/auth):
 // - parents sign up themselves (201 with a token); the same email again gives 409; bad input 400
-// - each role logs in on its own URL; a wrong password and an unknown email give the same 401;
-//   another role's credentials don't work
+// - one login for every role: the email says which account it is; a wrong password and an unknown
+//   email give the same 401
+// - one email, one account: an email of any role can't be used for a second account (409), and
+//   deleting an account frees its email
 // - GET /api/auth/me returns the logged-in account without a password hash
 // - PUT /api/auth/password needs the current password; afterwards only the new one works
 // - a representative created by an administrator must change the temporary password before
@@ -31,8 +38,8 @@ function signup(body: object) {
   return request(app).post('/api/auth/parents/signup').send(body);
 }
 
-function login(role: 'parents' | 'club-representatives' | 'administrators', body: object) {
-  return request(app).post(`/api/auth/${role}/login`).send(body);
+function login(body: object) {
+  return request(app).post('/api/auth/login').send(body);
 }
 
 beforeEach(async () => {
@@ -164,7 +171,7 @@ describe('login', () => {
   it('logs a parent in', async () => {
     await signup({ email: 'ouder@example.com', password: 'geheim123' });
 
-    const res = await login('parents', { email: ' OUDER@example.com', password: 'geheim123' });
+    const res = await login({ email: ' OUDER@example.com', password: 'geheim123' });
 
     expect(res.status).toBe(200);
     expect(res.body.account).toEqual({
@@ -178,7 +185,7 @@ describe('login', () => {
   });
 
   it('logs a club representative in', async () => {
-    const res = await login('club-representatives', {
+    const res = await login({
       email: 'rep@testclub.nl',
       password: PASSWORD,
     });
@@ -196,7 +203,7 @@ describe('login', () => {
   });
 
   it('logs an administrator in', async () => {
-    const res = await login('administrators', {
+    const res = await login({
       email: 'beheerder@localheroes.nl',
       password: PASSWORD,
     });
@@ -212,11 +219,11 @@ describe('login', () => {
   });
 
   it('gives the same 401 for a wrong password and an unknown email', async () => {
-    const wrong = await login('administrators', {
+    const wrong = await login({
       email: 'beheerder@localheroes.nl',
       password: 'fout-wachtwoord',
     });
-    const unknown = await login('administrators', {
+    const unknown = await login({
       email: 'niemand@localheroes.nl',
       password: PASSWORD,
     });
@@ -226,16 +233,16 @@ describe('login', () => {
     expect(unknown.body).toEqual(wrong.body);
   });
 
-  it("does not accept another role's credentials", async () => {
-    // A representative's email and password on the administrator and parent logins.
+  it('the old login URLs per role no longer exist', async () => {
     const body = { email: 'rep@testclub.nl', password: PASSWORD };
 
-    expect((await login('administrators', body)).status).toBe(401);
-    expect((await login('parents', body)).status).toBe(401);
+    for (const role of ['parents', 'club-representatives', 'administrators']) {
+      expect((await request(app).post(`/api/auth/${role}/login`).send(body)).status).toBe(404);
+    }
   });
 
   it('never returns a password hash', async () => {
-    const res = await login('club-representatives', {
+    const res = await login({
       email: 'rep@testclub.nl',
       password: PASSWORD,
     });
@@ -244,9 +251,90 @@ describe('login', () => {
   });
 
   it('returns 400 without email or password', async () => {
-    const res = await login('parents', {});
+    const res = await login({});
 
     expect(res.status).toBe(400);
+  });
+});
+
+describe('one email, one account', () => {
+  const EMAIL_TAKEN = { error: { message: 'An account with this email already exists' } };
+
+  it("refuses a parent sign-up with a club representative's or an administrator's email", async () => {
+    for (const email of ['rep@testclub.nl', 'BEHEERDER@localheroes.nl']) {
+      const res = await signup({ email, password: 'geheim123' });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toEqual(EMAIL_TAKEN);
+    }
+    expect(await prisma.parent.count()).toBe(0);
+  });
+
+  it("refuses a new club whose representative has a parent's email", async () => {
+    await signup({ email: 'ouder@example.com', password: 'geheim123' });
+    const admin = createAdministratorToken(administratorId);
+
+    const res = await as(admin)
+      .post('/api/admin/clubs')
+      .send({
+        club: { name: 'Nieuwe club', address: 'Clubweg 2, Eindhoven' },
+        representative: { name: 'Nieuw', email: 'ouder@example.com', temporaryPassword: PASSWORD },
+      });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual(EMAIL_TAKEN);
+    expect(await prisma.sportsClub.count()).toBe(1);
+  });
+
+  it("refuses another representative with an administrator's email", async () => {
+    const admin = createAdministratorToken(administratorId);
+    const clubId = (
+      await prisma.clubRepresentative.findUniqueOrThrow({ where: { id: representativeId } })
+    ).clubId;
+
+    const res = await as(admin)
+      .post(`/api/admin/clubs/${clubId}/representatives`)
+      .send({ name: 'Nieuw', email: 'beheerder@localheroes.nl', temporaryPassword: PASSWORD });
+
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual(EMAIL_TAKEN);
+  });
+
+  it('the database refuses a second account with the same email, also without the check', async () => {
+    await signup({ email: 'ouder@example.com', password: 'geheim123' });
+
+    // Straight to the repository, as a request that passed the check at the same moment would.
+    const created = await createRepresentative(
+      (await prisma.clubRepresentative.findUniqueOrThrow({ where: { id: representativeId } }))
+        .clubId,
+      { name: 'Nieuw', email: 'ouder@example.com', passwordHash: 'x', mustChangePassword: true },
+    );
+
+    expect(created).toBeNull();
+  });
+
+  it('logs in with the right role, whichever account has the email', async () => {
+    await signup({ email: 'ouder@example.com', password: 'geheim123' });
+
+    const roles = await Promise.all([
+      login({ email: 'ouder@example.com', password: 'geheim123' }),
+      login({ email: 'rep@testclub.nl', password: PASSWORD }),
+      login({ email: 'beheerder@localheroes.nl', password: PASSWORD }),
+    ]);
+
+    expect(roles.map((res) => res.body.account.role)).toEqual([
+      'parent',
+      'club_representative',
+      'administrator',
+    ]);
+  });
+
+  it('frees the email when the account is deleted', async () => {
+    const res = await signup({ email: 'ouder@example.com', password: 'geheim123' });
+    await prisma.parent.delete({ where: { id: res.body.account.id } });
+
+    expect(await prisma.accountEmail.count({ where: { email: 'ouder@example.com' } })).toBe(0);
+    expect((await signup({ email: 'ouder@example.com', password: 'geheim123' })).status).toBe(201);
   });
 });
 
@@ -318,8 +406,8 @@ describe('PUT /api/auth/password', () => {
 
     expect(res.status).toBe(204);
     const body = (password: string) => ({ email: 'rep@testclub.nl', password });
-    expect((await login('club-representatives', body(PASSWORD))).status).toBe(401);
-    expect((await login('club-representatives', body('nieuw-wachtwoord'))).status).toBe(200);
+    expect((await login(body(PASSWORD))).status).toBe(401);
+    expect((await login(body('nieuw-wachtwoord'))).status).toBe(200);
   });
 
   it('returns 400 for a wrong current password and changes nothing', async () => {
@@ -328,10 +416,7 @@ describe('PUT /api/auth/password', () => {
       .send({ currentPassword: 'fout-wachtwoord', newPassword: 'nieuw-wachtwoord' });
 
     expect(res.status).toBe(400);
-    expect(
-      (await login('club-representatives', { email: 'rep@testclub.nl', password: PASSWORD }))
-        .status,
-    ).toBe(200);
+    expect((await login({ email: 'rep@testclub.nl', password: PASSWORD })).status).toBe(200);
   });
 
   it.each([
@@ -364,7 +449,7 @@ describe('a representative with a temporary password', () => {
   });
 
   it('can log in, but sees that the password must be changed', async () => {
-    const res = await login('club-representatives', {
+    const res = await login({
       email: 'rep@testclub.nl',
       password: PASSWORD,
     });

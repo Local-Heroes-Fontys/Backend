@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Local Heroes – Auth",
-    "description": "Sign-up, login and passwords (see docs/auth.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n\nRun from top to bottom. The logins save their tokens in `parentToken`, `token` and `adminToken`, which the other collections use too (copy them over, or set them as environment variables). The seed accounts use the password `demo-wachtwoord`.",
+    "description": "Sign-up, login and passwords (see docs/auth.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n\nRun from top to bottom. There is one login for every role (`POST /api/auth/login`); the email says which account it is. The logins save their tokens in `parentToken`, `token` and `adminToken`, which the other collections use too (copy them over, or set them as environment variables). The seed accounts use the password `demo-wachtwoord`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -83,9 +83,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/parents/login",
+              "raw": "{{baseUrl}}/auth/login",
               "host": ["{{baseUrl}}"],
-              "path": ["auth", "parents", "login"]
+              "path": ["auth", "login"]
             },
             "body": {
               "mode": "raw",
@@ -124,9 +124,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/club-representatives/login",
+              "raw": "{{baseUrl}}/auth/login",
               "host": ["{{baseUrl}}"],
-              "path": ["auth", "club-representatives", "login"]
+              "path": ["auth", "login"]
             },
             "body": {
               "mode": "raw",
@@ -165,9 +165,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/administrators/login",
+              "raw": "{{baseUrl}}/auth/login",
               "host": ["{{baseUrl}}"],
-              "path": ["auth", "administrators", "login"]
+              "path": ["auth", "login"]
             },
             "body": {
               "mode": "raw",
@@ -318,9 +318,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/administrators/login",
+              "raw": "{{baseUrl}}/auth/login",
               "host": ["{{baseUrl}}"],
-              "path": ["auth", "administrators", "login"]
+              "path": ["auth", "login"]
             },
             "body": {
               "mode": "raw",
@@ -334,13 +334,15 @@
           }
         },
         {
-          "name": "Log in with a representative's account on the admin login (401)",
+          "name": "Sign up with a club representative's email (409)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+                "exec": [
+                  "pm.test('409: the email already has an account', () => pm.response.to.have.status(409));"
+                ]
               }
             }
           ],
@@ -356,19 +358,20 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/administrators/login",
+              "raw": "{{baseUrl}}/auth/parents/signup",
               "host": ["{{baseUrl}}"],
-              "path": ["auth", "administrators", "login"]
+              "path": ["auth", "parents", "signup"]
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"email\": \"vertegenwoordiger@demo-club.nl\",\n  \"password\": \"demo-wachtwoord\"\n}",
+              "raw": "{\n  \"email\": \"vertegenwoordiger@demo-club.nl\",\n  \"password\": \"een-goed-wachtwoord\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
-            }
+            },
+            "description": "One email, one account: an email that a club representative (or any account) already has can't be used again. 409 An account with this email already exists."
           }
         },
         {

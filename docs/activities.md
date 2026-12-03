@@ -11,7 +11,8 @@ See [Getting started](../README.md#getting-started). In short: `docker compose u
 
 - **Migrations** live in `database/migrations/` and are generated from `database/schema.prisma`.
   `db:deploy` only applies migrations that haven't run yet. It never resets data.
-- **The seed** (`database/seed.ts`) adds the sports (Voetbal, Zwemmen, Tennis, Basketbal, Judo).
+- **The seed** (`database/seed.ts`) adds the starting sports (Voetbal, Zwemmen, Tennis, Basketbal,
+  Judo), only when there are none yet: after that, administrators manage them.
   Outside production it also adds a demo club with representative `vertegenwoordiger@demo-club.nl`.
   It only adds missing rows, so running it again is safe.
 
@@ -24,12 +25,12 @@ Sport 1 ──── * Activity * ──── 1 SportsClub 1 ──── * Clu
                 * ActivitySchedule  (1 or more)
 ```
 
-| Table                | Notes                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------ |
-| `sports`             | Fixed list from the seed. Names are Dutch. Activities pick one and never create one. |
-| `activities`         | Name, ages, `locationType` (indoor/outdoor), location, approval status.              |
-| `activity_schedules` | The weekly time slots: `dayOfWeek`, `startTime`, `endTime` as `"HH:mm"`. Cascade.    |
-| `cost_items`         | `amount` is `DECIMAL(8,2)`, `type` is free text. Cascade with the activity.          |
+| Table                | Notes                                                                             |
+| -------------------- | --------------------------------------------------------------------------------- |
+| `sports`             | Managed by administrators (see below). Dutch names, unique. Activities pick one.  |
+| `activities`         | Name, ages, `locationType` (indoor/outdoor), location, approval status.           |
+| `activity_schedules` | The weekly time slots: `dayOfWeek`, `startTime`, `endTime` as `"HH:mm"`. Cascade. |
+| `cost_items`         | `amount` is `DECIMAL(8,2)`, `type` is free text. Cascade with the activity.       |
 
 **The database checks the rules too.** The migrations `*_add_activity_checks` and
 `*_align_activities_with_erd` add MySQL `CHECK` constraints for a non-blank name and cost type,
@@ -126,6 +127,26 @@ TOKEN=$(npm run -s token:dev -- vertegenwoordiger@demo-club.nl)
   ]
 }
 ```
+
+### Managing sports (administrators)
+
+Clubs pick a sport for each activity, and parents pick a child's favourite sports from the same
+list (they filter the activity list with them). Only administrators change the list:
+
+| Method | URL                     | Body / result                                                          |
+| ------ | ----------------------- | ---------------------------------------------------------------------- |
+| POST   | `/api/admin/sports`     | `{ "name": "Hockey" }` -> `201` with `{ id, name }`                    |
+| PUT    | `/api/admin/sports/:id` | `{ "name": "Zaalvoetbal" }` -> `200`; the new name shows up everywhere |
+| DELETE | `/api/admin/sports/:id` | `204`                                                                  |
+
+- The name is trimmed, 2 to 100 characters, and unique (`409 A sport with this name already
+exists`, also with other casing).
+- A sport that activities still use can't be deleted: `409 This sport is used by activities...`.
+  The foreign key decides (`Restrict`), so no activity is ever left without a sport. Change those
+  activities to another sport first, or rename the sport instead.
+- Deleting an unused sport removes it from children's favourite sports (cascade); the children
+  stay.
+- Others get `401` (no token, or a token of another role). Unknown id: `404`.
 
 ### POST /api/activities: create an activity with time slots and cost items
 
@@ -280,7 +301,7 @@ Two kinds of tests:
 
 ## Assumptions and missing pieces
 
-- **Login.** A representative logs in with `POST /api/auth/club-representatives/login` (see
+- **Login.** A representative logs in with `POST /api/auth/login` (see
   [auth.md](auth.md)); `requireClubRepresentative` checks the token and loads the representative
   and their club from the database. The club is never taken from the token or the request. A
   representative with a temporary password gets `403` until it is changed.

@@ -114,7 +114,7 @@ describe('blocking a parent', () => {
       blocked: true,
     });
     const login = await request(app)
-      .post('/api/auth/parents/login')
+      .post('/api/auth/login')
       .send({ email: 'ouder@example.com', password: PASSWORD });
     expect(login.status).toBe(403);
     expect(login.body.error.message).toBe(BLOCKED);
@@ -126,7 +126,7 @@ describe('blocking a parent', () => {
     await block('parents', parentId);
 
     const res = await request(app)
-      .post('/api/auth/parents/login')
+      .post('/api/auth/login')
       .send({ email: 'ouder@example.com', password: 'fout-wachtwoord' });
 
     expect(res.status).toBe(401);
@@ -214,7 +214,7 @@ describe('blocking a club', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: clubId, blocked: true, approvalStatus: 'APPROVED' });
     const login = await request(app)
-      .post('/api/auth/club-representatives/login')
+      .post('/api/auth/login')
       .send({ email: 'rep@testclub.nl', password: PASSWORD });
     expect(login.status).toBe(403);
     expect((await as(repToken).get('/api/me/club')).status).toBe(403);

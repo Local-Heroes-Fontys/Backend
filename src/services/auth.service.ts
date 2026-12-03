@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 
 import { env } from '../config/env';
 import { AppError } from '../errors/AppError';
+import * as accountsRepository from '../repositories/accounts.repository';
 import * as administratorsRepository from '../repositories/administrators.repository';
 import * as clubRepresentativesRepository from '../repositories/clubRepresentatives.repository';
 import * as parentsRepository from '../repositories/parents.repository';
@@ -13,7 +14,10 @@ import type {
 } from '../validators/auth.validator';
 import * as passwordService from './password.service';
 
-/** Every kind of account that can log in. Each has its own table and its own login endpoint. */
+/**
+ * Every kind of account that can log in. Each has its own table; one login serves all of them,
+ * because an email belongs to one account only (account_emails, see schema.prisma).
+ */
 export const ROLES = ['parent', 'club_representative', 'administrator'] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -73,7 +77,8 @@ export const verifyAdministratorToken = (token: string) => verifyToken(token, 'a
 // Sign-up and login
 // ---------------------------------------------------------------------------
 
-const EMAIL_TAKEN = 'An account with this email already exists';
+/** An email belongs to one account only, whatever its role. */
+export const EMAIL_TAKEN = 'An account with this email already exists';
 /** For a blocked parent, or a representative of a blocked club. Only shown after a valid login. */
 export const ACCOUNT_BLOCKED =
   'This account is blocked. Contact Local Heroes if you think this is a mistake.';
@@ -83,7 +88,8 @@ const INVALID_LOGIN = 'Invalid email or password';
 
 /** Only parents sign up themselves. Clubs get an account from an administrator. */
 export async function signupParent(input: ParentSignupInput): Promise<LoginResponse> {
-  if (await parentsRepository.findParentByEmail(input.email)) {
+  // Also refused when a club representative or an administrator has this email.
+  if (await accountsRepository.isEmailInUse(input.email)) {
     throw new AppError(409, EMAIL_TAKEN);
   }
   const parent = await parentsRepository.createParent({
@@ -98,8 +104,13 @@ export async function signupParent(input: ParentSignupInput): Promise<LoginRespo
   return loginResponse('parent', parent.id);
 }
 
-export async function login(role: Role, { email, password }: LoginInput): Promise<LoginResponse> {
-  const account = await findAccountByEmail(role, email);
+/**
+ * One login for every role: the email says which account it is, so the user doesn't choose a role.
+ * The response tells the frontend the role.
+ */
+export async function login({ email, password }: LoginInput): Promise<LoginResponse> {
+  const found = await accountsRepository.findAccountByEmail(email);
+  const account = found?.account;
   // Without an account we still check the password against a dummy hash, so the answer takes as
   // long as with a wrong password and doesn't reveal that the email is unknown.
   const valid = await passwordService.verifyPassword(
@@ -110,7 +121,7 @@ export async function login(role: Role, { email, password }: LoginInput): Promis
   // Only after the password is right, so a stranger can't find out that an account is blocked.
   if (isBlocked(account)) throw new AppError(403, ACCOUNT_BLOCKED);
 
-  return loginResponse(role, account.id);
+  return loginResponse(found.role, account.id);
 }
 
 /** The logged-in account, for the frontend to know who is logged in and in which role. */
@@ -150,14 +161,6 @@ export async function changePassword(
 
 async function loginResponse(role: Role, id: number): Promise<LoginResponse> {
   return { token: createToken(role, id), account: await getAccount({ role, id }) };
-}
-
-function findAccountByEmail(role: Role, email: string) {
-  if (role === 'parent') return parentsRepository.findParentByEmail(email);
-  if (role === 'club_representative') {
-    return clubRepresentativesRepository.findRepresentativeByEmail(email);
-  }
-  return administratorsRepository.findAdministratorByEmail(email);
 }
 
 function findAccountById(role: Role, id: number) {

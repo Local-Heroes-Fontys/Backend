@@ -3,17 +3,18 @@
 import { prisma } from '../src/db/prisma';
 import { hashPassword } from '../src/services/password.service';
 
-// Dutch, because these names are shown to parents as-is.
+// The starting list of sports. Dutch, because these names are shown to parents as-is.
 const SPORTS = ['Voetbal', 'Zwemmen', 'Tennis', 'Basketbal', 'Judo'];
 
 // The password of the demo accounts below. Only for local development: they are never created in
 // production.
 const DEMO_PASSWORD = 'demo-wachtwoord';
 
+// Only into an empty table: after that, administrators manage the sports (/api/admin/sports), and
+// running the seed again must not bring back a sport they renamed or removed.
 async function seedSports() {
-  for (const name of SPORTS) {
-    await prisma.sport.upsert({ where: { name }, update: {}, create: { name } });
-  }
+  if ((await prisma.sport.count()) > 0) return;
+  await prisma.sport.createMany({ data: SPORTS.map((name) => ({ name })) });
 }
 
 // A demo club with one representative, so you can try the write endpoints locally
@@ -21,6 +22,8 @@ async function seedSports() {
 async function seedDemoClub() {
   const email = 'vertegenwoordiger@demo-club.nl';
   const existing = await prisma.clubRepresentative.findUnique({ where: { email } });
+  // Another kind of account already has this email: leave it alone (one email, one account).
+  if (!existing && (await prisma.accountEmail.findUnique({ where: { email } }))) return;
   if (existing) {
     // A demo club from before passwords existed got an empty hash from the migration
     // *_complete_clubs_and_representatives, so nobody could log in with it. The one exception to
@@ -48,6 +51,8 @@ async function seedDemoClub() {
           name: 'Demo Vertegenwoordiger',
           email,
           passwordHash: await hashPassword(DEMO_PASSWORD),
+          // One email, one account (account_emails in schema.prisma).
+          accountEmail: { create: { email } },
         },
       },
     },
@@ -58,10 +63,15 @@ async function seedDemoClub() {
 // Never created in production: use `npm run admin:create` there, with a real password.
 async function seedDemoAdministrator() {
   const email = 'beheerder@localheroes.nl';
-  if (await prisma.administrator.findUnique({ where: { email } })) return;
+  if (await prisma.accountEmail.findUnique({ where: { email } })) return;
 
   await prisma.administrator.create({
-    data: { name: 'Demo Beheerder', email, passwordHash: await hashPassword(DEMO_PASSWORD) },
+    data: {
+      name: 'Demo Beheerder',
+      email,
+      passwordHash: await hashPassword(DEMO_PASSWORD),
+      accountEmail: { create: { email } },
+    },
   });
 }
 

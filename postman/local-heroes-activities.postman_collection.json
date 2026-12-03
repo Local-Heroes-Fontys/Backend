@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Local Heroes – Activities",
-    "description": "Requests for the Activity feature (see docs/activities.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Log in with `POST /api/auth/club-representatives/login` (`vertegenwoordiger@demo-club.nl`, password `demo-wachtwoord`, see the auth collection) and paste the `token` into `token`. Locally `npm run token:dev -- vertegenwoordiger@demo-club.nl` works too.\n\nWithout a token `GET /activities` is only a preview (2 activities) and the details give 401; with any token you see everything.\n\nRun the requests from top to bottom: \"Create activity\" saves the new id in `activityId`, which the later requests use.",
+    "description": "Requests for the Activity feature (see docs/activities.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Log in with `POST /api/auth/login` (`vertegenwoordiger@demo-club.nl`, password `demo-wachtwoord`, see the auth collection) and paste the `token` into `token`. Locally `npm run token:dev -- vertegenwoordiger@demo-club.nl` works too.\n\nWithout a token `GET /activities` is only a preview (2 activities) and the details give 401; with any token you see everything.\n\nRun the requests from top to bottom: \"Create activity\" saves the new id in `activityId`, which the later requests use.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -499,9 +499,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/administrators/login",
+              "raw": "{{baseUrl}}/auth/login",
               "host": ["{{baseUrl}}"],
-              "path": ["auth", "administrators", "login"]
+              "path": ["auth", "login"]
             },
             "body": {
               "mode": "raw",

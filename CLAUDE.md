@@ -34,7 +34,7 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
 - **Done (on `dev`):**
   - Project setup: Express 5 + TypeScript, Prisma 7 + MySQL 8.4 in Docker, Zod, Vitest, ESLint,
     Prettier, Postman collections (`postman/`).
-  - Sports: fixed list from the seed, `GET /api/sports`.
+  - Sports: `GET /api/sports` (managed by administrators since the review branch, see below).
   - Activities (the reference feature): public list with filters and pagination, CRUD for club
     representatives, cost items, DB CHECK constraints. See `docs/activities.md`.
   - Clubs and representatives: list/get, approval status. See `docs/clubs.md`.
@@ -67,6 +67,12 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
     stored); administrators can answer `NEEDS_CHANGES` with a `reviewNote`.
   - Administrators block/unblock parents and whole clubs (`PUT /api/admin/{parents,clubs}/:id/blocked`,
     `GET /api/admin/parents`). See `docs/admin.md#blocking`.
+  - One login for every role (`POST /api/auth/login`, no role to choose; the per-role login URLs
+    are gone). An email belongs to one account only: `account_emails` has every account's email as
+    primary key, written with each new account (`registerEmail()` in `accounts.repository.ts`).
+    See `docs/auth.md#one-email-one-account`.
+  - Administrators manage the sports (`/api/admin/sports`; a sport in use can't be deleted). The
+    seed only fills an empty sports table. See `docs/activities.md#managing-sports-administrators`.
 - **Not built yet (known gaps):**
   - No rate limiting on the login endpoints; no logout/token revocation; no forgotten-password
     flow (needs email).
@@ -140,7 +146,9 @@ Files are named `<feature>.<layer>.ts` with the feature in plural camelCase
    and favourite sports optional. Send a club the age, not the birth month. `null` means
    "not shared"; blank strings become `null`. Deleting a parent cascades to children and their
    saved activities.
-9. **Passwords** only through `password.service.ts`; emails are trimmed and lowercased.
+9. **Passwords** only through `password.service.ts`; emails are trimmed and lowercased. **One email,
+   one account** across all roles: create every account with `registerEmail()` from
+   `accounts.repository.ts`, so its email lands in `account_emails` in the same write.
 10. **Unique constraints are the final check** for races: catch Prisma `P2002` in the repository and
     turn it into a 409 or the existing row. `P2025` = record not found.
 11. **Schema changes** always go through `npm run db:migrate -- --name <change>`; commit the new

@@ -4,6 +4,7 @@ import { getAdministrator } from '../middleware/requireAdministrator';
 import * as activitiesService from '../services/activities.service';
 import * as clubsService from '../services/clubs.service';
 import * as fundsService from '../services/funds.service';
+import * as sportsService from '../services/sports.service';
 import * as parentsService from '../services/parents.service';
 import {
   activityReviewBodySchema,
@@ -16,6 +17,7 @@ import {
 } from '../validators/admin.validator';
 import { createClubBodySchema, newRepresentativeBodySchema } from '../validators/clubs.validator';
 import { fundBodySchema, fundIdParamsSchema } from '../validators/funds.validator';
+import { sportBodySchema, sportIdParamsSchema } from '../validators/sports.validator';
 
 // Each handler: validate the input with `.parse()`, call the service, send the result.
 
@@ -96,4 +98,21 @@ export async function setParentBlocked(req: Request, res: Response) {
   const { id } = adminIdParamsSchema.parse(req.params);
   const { blocked } = blockBodySchema.parse(req.body);
   res.json(await parentsService.setParentBlocked(id, blocked));
+}
+
+export async function createSport(req: Request, res: Response) {
+  const input = sportBodySchema.parse(req.body);
+  res.status(201).json(await sportsService.createSport(input));
+}
+
+export async function updateSport(req: Request, res: Response) {
+  const { id } = sportIdParamsSchema.parse(req.params);
+  const input = sportBodySchema.parse(req.body);
+  res.json(await sportsService.updateSport(id, input));
+}
+
+export async function deleteSport(req: Request, res: Response) {
+  const { id } = sportIdParamsSchema.parse(req.params);
+  await sportsService.deleteSport(id);
+  res.status(204).end();
 }

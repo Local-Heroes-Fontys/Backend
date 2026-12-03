@@ -1,6 +1,7 @@
 # Accounts, login and who may do what
 
-There are three kinds of accounts, each in its own table and with its own login URL:
+There are three kinds of accounts, each in its own table. They share **one login**: an email
+belongs to one account only, so the email says which account logs in.
 
 | Role                  | Table                  | How the account is made                                                     |
 | --------------------- | ---------------------- | --------------------------------------------------------------------------- |
@@ -13,17 +14,15 @@ Browsing sports, clubs, activities and funds needs no account.
 
 ## Endpoints
 
-| Method | URL                                    | Who           | Success |
-| ------ | -------------------------------------- | ------------- | ------- |
-| POST   | `/api/auth/parents/signup`             | everyone      | 201     |
-| POST   | `/api/auth/parents/login`              | everyone      | 200     |
-| POST   | `/api/auth/club-representatives/login` | everyone      | 200     |
-| POST   | `/api/auth/administrators/login`       | everyone      | 200     |
-| GET    | `/api/auth/me`                         | any logged-in | 200     |
-| PUT    | `/api/auth/password`                   | any logged-in | 204     |
+| Method | URL                        | Who           | Success |
+| ------ | -------------------------- | ------------- | ------- |
+| POST   | `/api/auth/parents/signup` | everyone      | 201     |
+| POST   | `/api/auth/login`          | everyone      | 200     |
+| GET    | `/api/auth/me`             | any logged-in | 200     |
+| PUT    | `/api/auth/password`       | any logged-in | 204     |
 
 Other status codes: `400` invalid input or wrong current password, `401` wrong email or password,
-or no/invalid token, `403` account blocked, `409` email already has a parent account.
+or no/invalid token, `403` account blocked, `409` the email already has an account (of any role).
 
 ### Sign-up and login
 
@@ -63,8 +62,26 @@ Send the token on every request as `Authorization: Bearer <token>`. It is valid 
   `403 This account is blocked...`, but only after the right password, so a stranger still learns
   nothing. Tokens issued before the block stop working at once. See
   [admin.md](admin.md#blocking).
-- Each role has its own login URL. A representative's email and password don't work on the parent
-  or administrator login, even if the same email exists in two tables.
+- **One login for every role.** The user doesn't choose a role: the response's `account.role` says
+  which account logged in, and the frontend opens that role's pages. The old URLs per role
+  (`/api/auth/parents/login` and so on) are gone.
+
+### One email, one account
+
+An email can belong to only one account, whatever the role: a parent can't sign up with a club
+representative's email, and an administrator can't create a representative with a parent's email
+(both `409 An account with this email already exists`). That is what makes one login possible.
+
+- The table `account_emails` has every account's email as its **primary key**, with a link to the
+  one account it belongs to. Every account is created together with its row, in one write
+  (`registerEmail()` in `accounts.repository.ts`), so the database refuses a duplicate, also for
+  two requests at the same moment. The services check first (`isEmailInUse()`) for a clear 409.
+- Deleting an account deletes its row (`ON DELETE CASCADE`), so the email is free again.
+- MySQL allows no CHECK constraint on columns with a cascading foreign key, so "each row points to
+  exactly one account" is kept by the repositories: only `registerEmail()` writes the table.
+- The migration `*_unique_account_emails` registers the existing accounts. If an email was already
+  used twice, it stops with `Duplicate entry '<email>'`: give one account another email, then run
+  `npm run db:deploy` again.
 
 `GET /api/auth/me` returns the `account` part for the token, so the frontend knows who is logged in.
 

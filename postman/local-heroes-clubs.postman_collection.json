@@ -34,9 +34,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/administrators/login",
+              "raw": "{{baseUrl}}/auth/login",
               "host": ["{{baseUrl}}"],
-              "path": ["auth", "administrators", "login"]
+              "path": ["auth", "login"]
             },
             "body": {
               "mode": "raw",
@@ -75,9 +75,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/club-representatives/login",
+              "raw": "{{baseUrl}}/auth/login",
               "host": ["{{baseUrl}}"],
-              "path": ["auth", "club-representatives", "login"]
+              "path": ["auth", "login"]
             },
             "body": {
               "mode": "raw",
@@ -235,9 +235,9 @@
               }
             ],
             "url": {
-              "raw": "{{baseUrl}}/auth/club-representatives/login",
+              "raw": "{{baseUrl}}/auth/login",
               "host": ["{{baseUrl}}"],
-              "path": ["auth", "club-representatives", "login"]
+              "path": ["auth", "login"]
             },
             "body": {
               "mode": "raw",
