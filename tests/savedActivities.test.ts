@@ -6,10 +6,12 @@ import { prisma } from '../src/db/prisma';
 
 // Tests for the saved activity routes
 // (/api/parents/:parentId/children/:childId/saved-activities):
-// - a child can save an activity once; saving again or at the same moment keeps one entry
+// - a child can save an activity once (201); saving again (200) or at the same moment keeps one
+//   entry
 // - an activity that does not exist gives 404, and so does removing one that was not saved
-// - an unknown child, or a child of another parent, gives 404; an invalid id gives 400
-// - the list only shows the activities of that child, newest first
+// - an unknown parent, an unknown child, or a child of another parent gives 404; an invalid id
+//   gives 400
+// - the list only shows the activities of that child, newest first, with the full activity
 // - deleting the child or the activity deletes the saved entry
 //
 // Uses the real test database (local_heroes_test). The tables are emptied before each test.
@@ -26,16 +28,26 @@ function savedUrl(child = childId, parent = parentId) {
   return `/api/parents/${parent}/children/${child}/saved-activities`;
 }
 
+interface SavedActivityBody {
+  savedAt: string;
+  activity: { id: number; name: string };
+}
+
 async function save(activity: number, child = childId, parent = parentId) {
   const res = await request(app).put(`${savedUrl(child, parent)}/${activity}`);
-  expect(res.status).toBe(200);
-  return res.body as { activityId: number; savedAt: string };
+  expect([200, 201]).toContain(res.status);
+  return res.body as SavedActivityBody;
 }
 
 async function list(child = childId) {
   const res = await request(app).get(savedUrl(child));
   expect(res.status).toBe(200);
-  return res.body.data;
+  return res.body.data as SavedActivityBody[];
+}
+
+// The ids of the saved activities, in the order of the list.
+async function listIds(child = childId) {
+  return (await list(child)).map((saved) => saved.activity.id);
 }
 
 async function createActivity(clubId: number, sportId: number, name: string) {
@@ -96,19 +108,24 @@ afterAll(async () => {
 });
 
 describe('PUT .../saved-activities/:activityId', () => {
-  it('saves the activity for the child', async () => {
-    const saved = await save(activityId);
+  it('saves the activity for the child and returns 201 with the full activity', async () => {
+    const res = await request(app).put(`${savedUrl()}/${activityId}`);
 
-    expect(saved).toEqual({ activityId, savedAt: expect.any(String) });
-    expect(new Date(saved.savedAt).toISOString()).toBe(saved.savedAt);
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({
+      activity: { id: activityId, name: 'Voetbaltraining', sport: { name: 'Voetbal' } },
+    });
+    expect(new Date(res.body.savedAt).toISOString()).toBe(res.body.savedAt);
     expect(await prisma.savedActivity.count({ where: { childId, activityId } })).toBe(1);
   });
 
-  it('keeps one entry and the first savedAt when saving twice', async () => {
-    const first = await save(activityId);
-    const second = await save(activityId);
+  it('returns 200, one entry and the first savedAt when saving twice', async () => {
+    const first = await request(app).put(`${savedUrl()}/${activityId}`);
+    const second = await request(app).put(`${savedUrl()}/${activityId}`);
 
-    expect(second).toEqual(first);
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
     expect(await prisma.savedActivity.count()).toBe(1);
   });
 
@@ -137,6 +154,15 @@ describe('PUT .../saved-activities/:activityId', () => {
     const res = await request(app).put(`${savedUrl(childId, otherParentId)}/${activityId}`);
 
     expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe('Child not found');
+    expect(await prisma.savedActivity.count()).toBe(0);
+  });
+
+  it('returns 404 "Parent not found" for a parent that does not exist', async () => {
+    const res = await request(app).put(`${savedUrl(childId, otherParentId + 1000)}/${activityId}`);
+
+    expect(res.status).toBe(404);
+    expect(res.body.error.message).toBe('Parent not found');
     expect(await prisma.savedActivity.count()).toBe(0);
   });
 
@@ -155,7 +181,7 @@ describe('DELETE .../saved-activities/:activityId', () => {
     const res = await request(app).delete(`${savedUrl()}/${activityId}`);
 
     expect(res.status).toBe(204);
-    expect(await list()).toEqual([{ activityId: otherActivityId, savedAt: expect.any(String) }]);
+    expect(await listIds()).toEqual([otherActivityId]);
   });
 
   it('returns 404 when the activity was not saved for this child', async () => {
@@ -187,10 +213,15 @@ describe('GET .../saved-activities', () => {
       ],
     });
 
-    expect(await list()).toEqual([
-      { activityId: otherActivityId, savedAt: '2026-02-01T10:00:00.000Z' },
-      { activityId, savedAt: '2026-01-01T10:00:00.000Z' },
+    const saved = await list();
+    expect(saved.map((item) => [item.activity.id, item.savedAt])).toEqual([
+      [otherActivityId, '2026-02-01T10:00:00.000Z'],
+      [activityId, '2026-01-01T10:00:00.000Z'],
     ]);
+    expect(saved[0].activity).toMatchObject({
+      name: 'Keeperstraining',
+      sport: { name: 'Voetbal' },
+    });
   });
 
   it('returns an empty list when nothing is saved', async () => {
@@ -222,6 +253,6 @@ describe('deleting', () => {
 
     await prisma.activity.delete({ where: { id: activityId } });
 
-    expect(await list()).toEqual([{ activityId: otherActivityId, savedAt: expect.any(String) }]);
+    expect(await listIds()).toEqual([otherActivityId]);
   });
 });

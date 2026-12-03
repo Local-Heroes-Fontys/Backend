@@ -18,7 +18,14 @@ export async function listSavedActivities(req: Request, res: Response) {
 
 export async function saveActivity(req: Request, res: Response) {
   const { parentId, childId, activityId } = savedActivityParamsSchema.parse(req.params);
-  res.json(await savedActivitiesService.saveActivity(parentId, childId, activityId));
+  const { savedActivity, created } = await savedActivitiesService.saveActivity(
+    parentId,
+    childId,
+    activityId,
+  );
+  // EN: 201 when this request saved it, 200 when it was already saved.
+  // NL: 201 als dit verzoek het heeft opgeslagen, 200 als het al was opgeslagen.
+  res.status(created ? 201 : 200).json(savedActivity);
 }
 
 export async function removeSavedActivity(req: Request, res: Response) {
