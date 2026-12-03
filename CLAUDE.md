@@ -154,7 +154,9 @@ Files are named `<feature>.<layer>.ts` with the feature in plural camelCase
     turn it into a 409 or the existing row. `P2025` = record not found.
 11. **Schema changes** always go through `npm run db:migrate -- --name <change>`; commit the new
     migration folder and never edit one that is already on `dev`. Rules Prisma can't express go in
-    hand-written CHECK constraints (`--create-only`).
+    hand-written CHECK constraints (`--create-only`). Never create or rename a migration folder by
+    hand: Prisma names it with the current time, and migrations run in name order, so a made-up
+    (e.g. future) timestamp makes a teammate's newer migration run before it.
 12. **Every feature has tests** against the real test database, covering the happy path,
     validation (400), not found (404) and who may do what (401/403/404). Add every new table to
     the `beforeEach` cleanup of the tests that create its rows (child tables first).
