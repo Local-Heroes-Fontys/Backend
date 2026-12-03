@@ -54,7 +54,10 @@ the admin handlers are in `admin.controller.ts` and `admin.routes.ts`, behind
 ## Not part of this feature yet
 
 - **Conditions** (income limit, age, municipality) as separate fields, so the frontend could filter
-  ("which funds fit us?"). For now they are in the description.
+  ("which funds fit us?"). For now they are in the description. The Jeugdfonds questionnaire
+  (`/api/eligibility-questionnaire`, see
+  [parents-and-children.md](parents-and-children.md#jeugdfonds-questionnaire)) checks the Jeugdfonds
+  criteria in code and returns this fund list with the result.
 - **Linking a fund to clubs or activities** (some funds only pay for certain clubs).
 - **Real fund data.** The seed adds fictional example funds outside production; administrators
   enter the real ones.

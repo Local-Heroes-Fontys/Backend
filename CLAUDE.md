@@ -99,7 +99,8 @@ src/
   routes/ -> controllers/ -> services/ -> repositories/ -> Prisma -> MySQL
   validators/   Zod schemas for body, query and URL params
   types/        Repository input types and response DTOs
-  middleware/   errorHandler, notFound, requireClubRepresentative
+  middleware/   errorHandler, notFound, requireParent, requireClubRepresentative,
+                requireAdministrator, requireAccount (+ optionalAccount)
   errors/       AppError (expected errors with a status code)
   config/env.ts Validated environment variables
   generated/    Prisma Client (not in git; `npm install` or `npx prisma generate` recreates it)
@@ -180,7 +181,7 @@ See `docs/contributing.md` for the review checklist.
 - `docs/api-overview.md` – every endpoint on one page, with who may call it
 - `docs/activities.md` – activities, sports and cost items; the reference feature and how to copy it
 - `docs/clubs.md` – sports clubs, club representatives, passwords
-- `docs/parents-and-children.md` – parent registration, children, saved activities
+- `docs/parents-and-children.md` – parent profile, children, saved activities, Jeugdfonds questionnaire
 - `docs/interests.md` – parents showing interest in an activity, clubs following up
 - `docs/funds.md` – financial help (funds), managed by administrators
 - `docs/admin.md` – administrators, reviewing activities, blocking accounts

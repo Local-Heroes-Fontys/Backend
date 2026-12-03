@@ -52,4 +52,6 @@ with a short comment listing what it covers; keep that list in step with the tes
 | "No test files found" plus a startup error, or `P1001 Can't reach database server` | MySQL isn't running: `docker compose up -d`. On WSL, Docker Desktop's WSL integration must be on |
 | A test fails with a foreign key error in `beforeEach`                              | A new table isn't cleaned up, or not in child-first order                                        |
 | Tests pass alone but fail together                                                 | A test depends on data from another test; create everything in `beforeEach` or in the test       |
+| A test about dates (a child's age, "not in the future") fails in some months only  | Fix the date with `vi.useFakeTimers({ toFake: ['Date'], now: ... })`, see `children.test.ts`     |
+| `sport.deleteMany()` fails with a foreign key error                                | Another file's activities still use the sport; upsert the sports you need instead of deleting    |
 | `prisma migrate dev` fails with `UPDATE command denied`                            | See the note in the README (old Docker volume)                                                   |

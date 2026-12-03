@@ -2,8 +2,9 @@
 
 Administrators decide what parents get to see. They create the club accounts (an administrator's
 club is `APPROVED` at once, see [clubs.md](clubs.md)). Every new **activity** starts as `PENDING`,
-and so does every changed activity; an administrator approves (`APPROVED`) or rejects (`REJECTED`)
-it. Until then parents don't see it.
+and so does every changed activity; an administrator approves (`APPROVED`), rejects (`REJECTED`)
+or sends it back with a note (`NEEDS_CHANGES`, see [Endpoints](#endpoints)). Until it is approved
+parents don't see it.
 
 A club edits its own details (`PUT /api/me/club`) **without review**: the change is online at once.
 Separately from reviewing, an administrator can **block** a parent or a whole club when needed (see

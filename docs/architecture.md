@@ -59,12 +59,13 @@ error handler (`src/middleware/errorHandler.ts`) produces one shape for everythi
 
 The details, with all login endpoints, are in [auth.md](auth.md).
 
-| Who                 | How they are identified                                                                                                                      |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Anyone              | Nothing needed for reading sports, clubs, activities and funds, and for parent sign-up and login                                             |
-| Parent              | `Bearer` JWT from `/api/auth/parents/login`; `requireParent` loads the parent from the database                                              |
-| Club representative | `Bearer` JWT; `requireClubRepresentative` loads the representative **and their club from the database**; 403 while the password is temporary |
-| Administrator       | `Bearer` JWT; `requireAdministrator` loads the administrator from the database                                                               |
+| Who                 | How they are identified                                                                                                                        |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anyone              | Nothing needed for sports, clubs, funds, parent sign-up and login, and a **preview** (2 items) of the activity list                            |
+| Any logged-in       | `requireAccount` (any role, account checked in the database) for the activity details; `optionalAccount` on the list shows more when logged in |
+| Parent              | `Bearer` JWT from `/api/auth/parents/login`; `requireParent` loads the parent from the database                                                |
+| Club representative | `Bearer` JWT; `requireClubRepresentative` loads the representative **and their club from the database**; 403 while the password is temporary   |
+| Administrator       | `Bearer` JWT; `requireAdministrator` loads the administrator from the database                                                                 |
 
 - The JWT (`src/services/auth.service.ts`) holds only the account id (`sub`) and the role, signed
   with HS256 and `JWT_SECRET`, valid 8 hours. A token of one role is refused (`401`) wherever

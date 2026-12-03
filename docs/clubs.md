@@ -111,7 +111,10 @@ approval status and the blocked state cannot be set this way.
 ### GET /api/me/club/activities
 
 The club's own activities of every status (`page`, `pageSize`, optional `approvalStatus`), so the
-club can see what is still waiting for review or was rejected. Same shape as `GET /api/activities`.
+club can see what is still waiting for review, needs changes or was rejected. Same shape as
+`GET /api/activities`; `reviewNote` holds the administrator's note (see
+[admin.md](admin.md#endpoints)). `?approvalStatus=NEEDS_CHANGES` lists what the club still has to
+fix; editing such an activity sends it back for review.
 
 ## Not part of this feature
 
