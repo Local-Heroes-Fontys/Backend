@@ -20,6 +20,9 @@ Parent 1 ──── * Child 1 ──── * SavedActivity * ──── 1 Ac
 Deletes cascade: deleting a parent deletes their children; deleting a child or an activity deletes
 the saved entries. No data about a child is left behind.
 
+A parent can also show **interest** in an activity, so the club gets in touch. That is a separate
+feature: see [interests.md](interests.md).
+
 ## Endpoints
 
 | Method | URL                                                                     | Success   |

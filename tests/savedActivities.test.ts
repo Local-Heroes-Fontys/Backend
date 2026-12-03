@@ -59,11 +59,9 @@ async function createActivity(clubId: number, sportId: number, name: string) {
       clubId,
       minAge: 6,
       maxAge: 12,
-      setting: 'OUTDOOR',
-      weekday: 'WEDNESDAY',
-      startTime: '17:00',
-      endTime: '18:00',
+      locationType: 'OUTDOOR',
       location: 'Sportpark Eindhoven Noord',
+      schedules: { create: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:00' }] },
     },
   });
   return activity.id;
@@ -75,6 +73,7 @@ beforeEach(async () => {
   await prisma.child.deleteMany();
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
+  await prisma.activitySchedule.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();

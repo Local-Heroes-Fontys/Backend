@@ -14,6 +14,9 @@ feature follows. The details are in [docs/](docs/):
 | [activities.md](docs/activities.md)                     | Activities, sports, costs; the reference feature   |
 | [clubs.md](docs/clubs.md)                               | Clubs, representatives, passwords                  |
 | [parents-and-children.md](docs/parents-and-children.md) | Parents, children, saved activities                |
+| [interests.md](docs/interests.md)                       | Parents showing interest, clubs following up       |
+| [funds.md](docs/funds.md)                               | Financial help (funds), managed by administrators  |
+| [admin.md](docs/admin.md)                               | Administrators reviewing clubs and activities      |
 | [testing.md](docs/testing.md)                           | Test setup and what to test                        |
 | [contributing.md](docs/contributing.md)                 | Branches, PRs, review checklist                    |
 
@@ -27,7 +30,7 @@ npm install              # also generates the Prisma Client
 cp .env.example .env     # then set your own passwords and JWT_SECRET in .env
 docker compose up -d     # starts MySQL in the background
 npm run db:deploy        # creates the tables (applies the migrations)
-npm run db:seed          # adds the sports and a demo club (safe to run again)
+npm run db:seed          # adds the sports, a demo club, a demo admin and example funds (safe to run again)
 npm run dev              # starts the API and restarts it when you save a file
 ```
 
@@ -52,20 +55,21 @@ Check that it works by opening <http://localhost:3000/api/health>. You should se
 
 ## Scripts
 
-| Command                                 | What it does                                                         |
-| --------------------------------------- | -------------------------------------------------------------------- |
-| `npm run dev`                           | Run the API in watch mode                                            |
-| `npm run build`                         | Compile TypeScript into `dist/`                                      |
-| `npm start`                             | Run the compiled API from `dist/`                                    |
-| `npm test`                              | Run the tests                                                        |
-| `npm run typecheck`                     | Check types without compiling                                        |
-| `npm run lint`                          | Find code problems (`lint:fix` to auto-fix)                          |
-| `npm run format`                        | Format all files (`format:check` to verify)                          |
-| `npm run db:migrate -- --name <change>` | After editing `database/schema.prisma`: create and apply a migration |
-| `npm run db:deploy`                     | Apply all migrations that haven't run yet                            |
-| `npm run db:seed`                       | Add the start data (never deletes anything)                          |
-| `npm run db:studio`                     | Browse the database in your browser                                  |
-| `npm run token:dev -- <email>`          | Print a login token for a club representative (dev only)             |
+| Command                                  | What it does                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`                            | Run the API in watch mode                                                 |
+| `npm run build`                          | Compile TypeScript into `dist/`                                           |
+| `npm start`                              | Run the compiled API from `dist/`                                         |
+| `npm test`                               | Run the tests                                                             |
+| `npm run typecheck`                      | Check types without compiling                                             |
+| `npm run lint`                           | Find code problems (`lint:fix` to auto-fix)                               |
+| `npm run format`                         | Format all files (`format:check` to verify)                               |
+| `npm run db:migrate -- --name <change>`  | After editing `database/schema.prisma`: create and apply a migration      |
+| `npm run db:deploy`                      | Apply all migrations that haven't run yet                                 |
+| `npm run db:seed`                        | Add the start data (never deletes anything)                               |
+| `npm run db:studio`                      | Browse the database in your browser                                       |
+| `npm run token:dev -- <email>`           | Print a login token for a representative or administrator (dev only)      |
+| `npm run admin:create -- <email> <name>` | Create an administrator (password in `ADMIN_PASSWORD`), see docs/admin.md |
 
 `npm test` uses the separate `local_heroes_test` database, so MySQL must be running. Your
 development data is never touched by the tests.
@@ -77,7 +81,7 @@ docs/                  Architecture and feature docs (start with CLAUDE.md)
 database/
   schema.prisma        All tables, columns and relations (edit this, then run db:migrate)
   migrations/          SQL generated by Prisma from the schema. Commit these, never edit them
-  seed.ts              Start data (sports, demo club)
+  seed.ts              Start data (sports, demo club, demo administrator, example funds)
   docker-init/         Runs once when the MySQL container is first created
 prisma.config.ts       Tells the Prisma CLI where the schema, migrations and seed are
 scripts/               Small developer tools

@@ -119,7 +119,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"setting\": \"INDOOR\",\n  \"weekday\": \"SATURDAY\",\n  \"startTime\": \"09:00\",\n  \"endTime\": \"09:45\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"costItems\": [\n    {\n      \"type\": \"REGISTRATION\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONCE\"\n    },\n    {\n      \"type\": \"MEMBERSHIP\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"EQUIPMENT\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"locationType\": \"INDOOR\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"schedules\": [\n    {\n      \"dayOfWeek\": \"SATURDAY\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"09:45\"\n    }\n  ],\n  \"costItems\": [\n    {\n      \"type\": \"Inschrijfgeld\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONE_TIME\"\n    },\n    {\n      \"type\": \"Contributie\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"Materiaal\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -165,7 +165,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Gratis proefles zwemmen\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"setting\": \"INDOOR\",\n  \"weekday\": \"SATURDAY\",\n  \"startTime\": \"09:00\",\n  \"endTime\": \"09:45\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"costItems\": []\n}",
+              "raw": "{\n  \"name\": \"Gratis proefles zwemmen\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"locationType\": \"INDOOR\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"schedules\": [\n    {\n      \"dayOfWeek\": \"SATURDAY\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"09:45\"\n    }\n  ],\n  \"costItems\": []\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -330,7 +330,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"setting\": \"INDOOR\",\n  \"weekday\": \"SATURDAY\",\n  \"startTime\": \"09:00\",\n  \"endTime\": \"10:00\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"costItems\": [\n    {\n      \"type\": \"MEMBERSHIP\",\n      \"amount\": \"35.00\",\n      \"frequency\": \"MONTHLY\"\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"locationType\": \"INDOOR\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"schedules\": [\n    {\n      \"dayOfWeek\": \"SATURDAY\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"10:00\"\n    }\n  ],\n  \"costItems\": [\n    {\n      \"type\": \"Contributie\",\n      \"amount\": \"35.00\",\n      \"frequency\": \"MONTHLY\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -342,7 +342,7 @@
               "host": ["{{baseUrl}}"],
               "path": ["activities", "{{activityId}}"]
             },
-            "description": "Send the complete activity. The old cost items are deleted and these are created."
+            "description": "Send the complete activity. The old time slots and cost items are deleted and these are created."
           }
         },
         {
@@ -429,7 +429,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"setting\": \"INDOOR\",\n  \"weekday\": \"SATURDAY\",\n  \"startTime\": \"09:00\",\n  \"endTime\": \"09:45\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"costItems\": [\n    {\n      \"type\": \"REGISTRATION\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONCE\"\n    },\n    {\n      \"type\": \"MEMBERSHIP\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"EQUIPMENT\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"locationType\": \"INDOOR\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"schedules\": [\n    {\n      \"dayOfWeek\": \"SATURDAY\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"09:45\"\n    }\n  ],\n  \"costItems\": [\n    {\n      \"type\": \"Inschrijfgeld\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONE_TIME\"\n    },\n    {\n      \"type\": \"Contributie\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"Materiaal\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -474,7 +474,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"setting\": \"INDOOR\",\n  \"weekday\": \"SATURDAY\",\n  \"startTime\": \"09:00\",\n  \"endTime\": \"09:45\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"costItems\": [\n    {\n      \"type\": \"REGISTRATION\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONCE\"\n    },\n    {\n      \"type\": \"MEMBERSHIP\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"EQUIPMENT\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"locationType\": \"INDOOR\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"schedules\": [\n    {\n      \"dayOfWeek\": \"SATURDAY\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"09:45\"\n    }\n  ],\n  \"costItems\": [\n    {\n      \"type\": \"Inschrijfgeld\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONE_TIME\"\n    },\n    {\n      \"type\": \"Contributie\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"Materiaal\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -519,7 +519,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"ab\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"setting\": \"ON_THE_MOON\",\n  \"weekday\": \"SATURDAY\",\n  \"startTime\": \"25:00\",\n  \"endTime\": \"09:45\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"costItems\": [\n    {\n      \"type\": \"OTHER\",\n      \"amount\": \"-5\",\n      \"frequency\": \"WEEKLY\"\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"ab\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"locationType\": \"ON_THE_MOON\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"schedules\": [\n    {\n      \"dayOfWeek\": \"SATURDAY\",\n      \"startTime\": \"25:00\",\n      \"endTime\": \"09:45\"\n    }\n  ],\n  \"costItems\": [\n    {\n      \"type\": \"Overig\",\n      \"amount\": \"-5\",\n      \"frequency\": \"WEEKLY\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -565,7 +565,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 12,\n  \"maxAge\": 8,\n  \"setting\": \"INDOOR\",\n  \"weekday\": \"SATURDAY\",\n  \"startTime\": \"09:00\",\n  \"endTime\": \"09:45\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"costItems\": [\n    {\n      \"type\": \"REGISTRATION\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONCE\"\n    },\n    {\n      \"type\": \"MEMBERSHIP\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"EQUIPMENT\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": {{sportId}},\n  \"minAge\": 12,\n  \"maxAge\": 8,\n  \"locationType\": \"INDOOR\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"schedules\": [\n    {\n      \"dayOfWeek\": \"SATURDAY\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"09:45\"\n    }\n  ],\n  \"costItems\": [\n    {\n      \"type\": \"Inschrijfgeld\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONE_TIME\"\n    },\n    {\n      \"type\": \"Contributie\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"Materiaal\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -610,7 +610,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": 99999,\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"setting\": \"INDOOR\",\n  \"weekday\": \"SATURDAY\",\n  \"startTime\": \"09:00\",\n  \"endTime\": \"09:45\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"costItems\": [\n    {\n      \"type\": \"REGISTRATION\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONCE\"\n    },\n    {\n      \"type\": \"MEMBERSHIP\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"EQUIPMENT\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
+              "raw": "{\n  \"name\": \"Zwemles A-diploma\",\n  \"description\": \"Zwemles voor beginners in een klein groepje.\",\n  \"sportId\": 99999,\n  \"minAge\": 5,\n  \"maxAge\": 8,\n  \"locationType\": \"INDOOR\",\n  \"location\": \"Zwembad De Tongelreep, Eindhoven\",\n  \"schedules\": [\n    {\n      \"dayOfWeek\": \"SATURDAY\",\n      \"startTime\": \"09:00\",\n      \"endTime\": \"09:45\"\n    }\n  ],\n  \"costItems\": [\n    {\n      \"type\": \"Inschrijfgeld\",\n      \"amount\": \"20.00\",\n      \"frequency\": \"ONE_TIME\"\n    },\n    {\n      \"type\": \"Contributie\",\n      \"amount\": \"32.50\",\n      \"frequency\": \"MONTHLY\"\n    },\n    {\n      \"type\": \"Materiaal\",\n      \"amount\": \"12.95\",\n      \"frequency\": \"YEARLY\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"

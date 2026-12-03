@@ -15,9 +15,8 @@ datasource db {
 // Clubs
 // ---------------------------------------------------------------------------
 
-// A club registers itself together with its first representative. The approval status is stored
-// here, but nothing enforces it yet: reviewing clubs (the ERD's `approved_by`, which points to an
-// admin) is a separate feature.
+// A club registers itself together with its first representative and starts as PENDING. An
+// administrator then approves or rejects it; only APPROVED clubs are shown publicly.
 // The description and contact details are optional: a club may choose not to share them in the
 // app. NULL means "not shared"; an empty string is never stored (CHECK constraints in the migration).
 model SportsClub {
@@ -29,10 +28,18 @@ model SportsClub {
   contactPhone   String?        @db.VarChar(20)
   contactEmail   String?        @db.VarChar(254)
   approvalStatus ApprovalStatus @default(PENDING)
+  // The ERD's `approved_by`: the administrator who made the last decision (approved OR rejected),
+  // and when. Both are NULL while the club is PENDING.
+  reviewedById   Int?
+  reviewedAt     DateTime?
 
+  // SetNull: deleting an administrator keeps the club and its status, only "who" is forgotten.
+  reviewedBy      Administrator?       @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
   representatives ClubRepresentative[]
   activities      Activity[]
 
+  // Speeds up the public list (approved only) and the admin review queue.
+  @@index([approvalStatus])
   @@map("sports_clubs")
 }
 
@@ -56,6 +63,26 @@ enum ApprovalStatus {
 }
 
 // ---------------------------------------------------------------------------
+// Administrators
+// ---------------------------------------------------------------------------
+
+// Administrators review clubs and activities. There is no public sign-up: an administrator is
+// created with `npm run admin:create` (or the seed, in development).
+model Administrator {
+  id           Int      @id @default(autoincrement())
+  name         String   @db.VarChar(100)
+  email        String   @unique @db.VarChar(254)
+  // Never the plain password: a scrypt hash, see src/services/password.service.ts.
+  passwordHash String   @db.VarChar(255)
+  createdAt    DateTime @default(now())
+
+  reviewedClubs      SportsClub[]
+  reviewedActivities Activity[]
+
+  @@map("administrators")
+}
+
+// ---------------------------------------------------------------------------
 // Parents
 // ---------------------------------------------------------------------------
 
@@ -68,7 +95,8 @@ model Parent {
   // The default fills in the parents that existed before this column was added.
   updatedAt    DateTime @default(now()) @updatedAt
 
-  children Child[]
+  children  Child[]
+  interests Interest[]
 
   @@map("parents")
 }
@@ -87,6 +115,7 @@ model Child {
   parent Parent @relation(fields: [parentId], references: [id], onDelete: Cascade)
 
   savedActivities SavedActivity[]
+  interests       Interest[]
 
   @@map("children")
 }
@@ -114,6 +143,40 @@ model SavedActivity {
   @@map("saved_activities")
 }
 
+// A parent tells a club they are interested in an activity, optionally for one of their children.
+// The club sees the parent's email (that is the point: the club gets in touch) and follows up by
+// changing the status.
+model Interest {
+  id         Int            @id @default(autoincrement())
+  parentId   Int
+  activityId Int
+  // Optional: the parent may show interest without choosing a child.
+  childId    Int?
+  status     InterestStatus @default(NEW)
+  createdAt  DateTime       @default(now())
+
+  // Cascade: deleting the parent, the child or the activity removes the interest, so no data about
+  // a family is left behind at the club.
+  parent   Parent   @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  child    Child?   @relation(fields: [childId], references: [id], onDelete: Cascade)
+
+  // One interest per parent, activity and child. MySQL lets several rows have a NULL childId, so
+  // for "no child" the service checks it first (see interests.repository.ts).
+  @@unique([parentId, activityId, childId])
+  @@index([activityId])
+  @@index([childId])
+  @@map("interests")
+}
+
+// The order is the order a club follows up: new -> contacted -> trial arranged (or not a match).
+enum InterestStatus {
+  NEW
+  CONTACTED
+  TRIAL_ARRANGED
+  NOT_A_MATCH
+}
+
 // ---------------------------------------------------------------------------
 // Activities
 // ---------------------------------------------------------------------------
@@ -121,48 +184,72 @@ model SavedActivity {
 model Sport {
   id   Int    @id @default(autoincrement())
   // Dutch name shown to parents, e.g. "Voetbal". Unique so the seed can upsert by name.
-  name String @unique @db.VarChar(60)
+  name String @unique @db.VarChar(100)
 
   activities Activity[]
 
   @@map("sports")
 }
 
-// Extra rules (minAge <= maxAge, "HH:mm" times, start before end, amount >= 0) are enforced by
-// CHECK constraints in database/migrations/*_add_activity_checks. Prisma can't express them here.
+// Extra rules (minAge <= maxAge, "HH:mm" times, start before end, amount >= 0, no blank text) are
+// enforced by CHECK constraints in database/migrations/*_add_activity_checks and
+// *_align_activities_with_erd. Prisma can't express them here.
 model Activity {
-  id          Int      @id @default(autoincrement())
-  name        String   @db.VarChar(120)
-  description String   @db.Text
-  sportId     Int
-  clubId      Int
-  minAge      Int      @db.UnsignedTinyInt
-  maxAge      Int      @db.UnsignedTinyInt
-  setting     Setting
-  // One weekly time slot. Times are stored as "HH:mm" text: zero-padded 24-hour times sort
-  // correctly as text, and they avoid the timezone conversions a TIME/DATETIME column brings.
-  weekday     Weekday
-  startTime   String   @db.Char(5)
-  endTime     String   @db.Char(5)
-  location    String   @db.VarChar(200)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id             Int            @id @default(autoincrement())
+  name           String         @db.VarChar(150)
+  description    String         @db.Text
+  sportId        Int
+  clubId         Int
+  minAge         Int            @db.UnsignedTinyInt
+  maxAge         Int            @db.UnsignedTinyInt
+  locationType   LocationType
+  location       String         @db.VarChar(255)
+  // Like a club: new and changed activities are PENDING until an administrator reviews them.
+  // Parents only see APPROVED activities of APPROVED clubs.
+  approvalStatus ApprovalStatus @default(PENDING)
+  reviewedById   Int?
+  reviewedAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   // Restrict: a sport or club that still has activities cannot be deleted by accident.
-  sport     Sport           @relation(fields: [sportId], references: [id], onDelete: Restrict)
-  club      SportsClub      @relation(fields: [clubId], references: [id], onDelete: Restrict)
-  costItems CostItem[]
-  savedBy   SavedActivity[]
+  sport      Sport              @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  club       SportsClub         @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  reviewedBy Administrator?     @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  schedules  ActivitySchedule[]
+  costItems  CostItem[]
+  savedBy    SavedActivity[]
+  interests  Interest[]
 
   // Speeds up the list filters.
   @@index([minAge, maxAge])
+  @@index([approvalStatus])
   @@map("activities")
+}
+
+// One weekly time slot of an activity; an activity has at least one (checked by the API).
+// Times are stored as "HH:mm" text, not as TIME as in the ERD: zero-padded 24-hour times sort
+// correctly as text, and Prisma would turn a TIME into a JavaScript Date on 1 January 1970, which
+// brings timezone conversions.
+model ActivitySchedule {
+  id         Int     @id @default(autoincrement())
+  activityId Int
+  dayOfWeek  Weekday
+  startTime  String  @db.Char(5)
+  endTime    String  @db.Char(5)
+
+  // Cascade: a time slot has no meaning without its activity.
+  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+
+  @@index([activityId])
+  @@map("activity_schedules")
 }
 
 model CostItem {
   id         Int           @id @default(autoincrement())
   activityId Int
-  type       CostType
+  // Free text chosen by the club, e.g. "Contributie" or "Voetbalschoenen" (Dutch, shown as-is).
+  type       String        @db.VarChar(100)
   // DECIMAL, never FLOAT: money must be exact. Prisma returns it as a Decimal object.
   amount     Decimal       @db.Decimal(8, 2)
   frequency  CostFrequency
@@ -173,7 +260,7 @@ model CostItem {
   @@map("cost_items")
 }
 
-enum Setting {
+enum LocationType {
   INDOOR
   OUTDOOR
 }
@@ -188,16 +275,32 @@ enum Weekday {
   SUNDAY
 }
 
-enum CostType {
-  MEMBERSHIP
-  REGISTRATION
-  EQUIPMENT
-  OTHER
-}
-
 enum CostFrequency {
-  ONCE
-  PER_SESSION
+  ONE_TIME
   MONTHLY
   YEARLY
+}
+
+// ---------------------------------------------------------------------------
+// Financial help
+// ---------------------------------------------------------------------------
+
+// A fund that helps pay for sport when the costs are a barrier. Managed by administrators, shown
+// to everyone.
+model Fund {
+  id              Int           @id @default(autoincrement())
+  // Unique, so the same fund isn't listed twice.
+  name            String        @unique @db.VarChar(150)
+  description     String        @db.Text
+  applicant       FundApplicant
+  applicationLink String        @db.VarChar(255)
+
+  @@map("funds")
+}
+
+// Who submits the application: a contact person (e.g. a teacher or social worker applies for the
+// family) or the parent themselves, logging in with DigiD.
+enum FundApplicant {
+  CONTACT_PERSON
+  PARENT_DIGID
 }

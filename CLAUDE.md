@@ -36,16 +36,23 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
   - Parents: registration (`POST /api/parents`).
   - Children: CRUD under `/api/parents/:parentId/children`.
   - Shared password hashing (scrypt) in `password.service.ts`.
-- **In review:** saved activities per child (`feature/saved-activity-routes`): `GET`, `PUT`
-  (201 first save, 200 again) and `DELETE` under `.../children/:childId/saved-activities`; the list
-  returns the full activity. See `docs/parents-and-children.md`.
+  - Saved activities per child: `GET`, `PUT` (201 first save, 200 again) and `DELETE` under
+    `.../children/:childId/saved-activities`. See `docs/parents-and-children.md`.
+- **In review (`Administrator-introduction`):**
+  - Administrators: review (approve/reject) clubs and activities under `/api/admin`; parents only
+    see approved activities of approved clubs. See `docs/admin.md`.
+  - Schema aligned with the stakeholder ERD (Dec 2026): activities have 1+ weekly time slots
+    (`activity_schedules`), `setting` → `locationType`, cost type is free text, frequency is
+    `ONE_TIME`/`MONTHLY`/`YEARLY`. Times stay `"HH:mm"` text instead of the ERD's `TIME`.
+  - Interests: parents show interest in an activity, clubs follow up with a status. See
+    `docs/interests.md`.
+  - Funds (financial help): public list, managed by administrators. See `docs/funds.md`.
 - **Not built yet (known gaps):**
-  - **No login endpoints.** Club representatives use a JWT from `npm run token:dev`. Parents have
-    no auth at all: the `parentId` comes from the URL, so anyone can call the parent/child routes.
-    When parent login is added, every `/parents/:parentId/...` route must check that the logged-in
-    parent is that parent.
-  - Club review by an admin (approve/reject) and hiding non-approved clubs and their activities.
-  - Financial help information (shown on the frontend homepage, no backend yet).
+  - **No login endpoints.** Club representatives and administrators use a JWT from
+    `npm run token:dev`. Parents have no auth at all: the `parentId` comes from the URL, so anyone
+    can call the parent/child/interest routes. When parent login is added, every
+    `/parents/:parentId/...` route must check that the logged-in parent is that parent.
+  - No email notifications (e.g. to a club when a new interest arrives).
   - No CI pipeline: run the checks below yourself before opening a PR.
 
 ## Tech stack (decided)
@@ -149,6 +156,9 @@ See `docs/contributing.md` for the review checklist.
 - `docs/activities.md` – activities, sports and cost items; the reference feature and how to copy it
 - `docs/clubs.md` – sports clubs, club representatives, passwords
 - `docs/parents-and-children.md` – parent registration, children, saved activities
+- `docs/interests.md` – parents showing interest in an activity, clubs following up
+- `docs/funds.md` – financial help (funds), managed by administrators
+- `docs/admin.md` – administrators, reviewing clubs and activities
 - `docs/testing.md` – test setup, test types, what each feature must test, common problems
 - `docs/contributing.md` – branches, PRs, review checklist, mistakes we have seen in reviews
 - `README.md` – getting started, scripts, project structure

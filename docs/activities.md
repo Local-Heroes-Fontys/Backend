@@ -19,31 +19,38 @@ See [Getting started](../README.md#getting-started). In short: `docker compose u
 
 ```text
 Sport 1 ──── * Activity * ──── 1 SportsClub 1 ──── * ClubRepresentative
-                  │ 1
-                  * CostItem
+                │ 1   │ 1
+                │     * CostItem
+                * ActivitySchedule  (1 or more)
 ```
 
-| Table        | Notes                                                                                |
-| ------------ | ------------------------------------------------------------------------------------ |
-| `sports`     | Fixed list from the seed. Names are Dutch. Activities pick one and never create one. |
-| `activities` | One weekly time slot: `weekday`, `startTime`, `endTime` as `"HH:mm"`.                |
-| `cost_items` | `amount` is `DECIMAL(8,2)`. Deleted automatically with their activity (`CASCADE`).   |
+| Table                | Notes                                                                                |
+| -------------------- | ------------------------------------------------------------------------------------ |
+| `sports`             | Fixed list from the seed. Names are Dutch. Activities pick one and never create one. |
+| `activities`         | Name, ages, `locationType` (indoor/outdoor), location, approval status.              |
+| `activity_schedules` | The weekly time slots: `dayOfWeek`, `startTime`, `endTime` as `"HH:mm"`. Cascade.    |
+| `cost_items`         | `amount` is `DECIMAL(8,2)`, `type` is free text. Cascade with the activity.          |
 
-**The database checks the rules too.** The migration `*_add_activity_checks` adds MySQL `CHECK`
-constraints for a non-blank name, `minAge <= maxAge <= 99`, `"HH:mm"` times, `startTime < endTime`
-and `amount >= 0`. The API validates all of this first and gives clear messages. The constraints
-are a safety net for data that doesn't come through the API, like seeds or manual SQL. Prisma's
-schema language can't describe CHECK constraints, which is why they're written by hand in that
-migration. If you change a rule in the validator, add a new migration that changes the constraint too.
+**The database checks the rules too.** The migrations `*_add_activity_checks` and
+`*_align_activities_with_erd` add MySQL `CHECK` constraints for a non-blank name and cost type,
+`minAge <= maxAge <= 99`, `"HH:mm"` times, `startTime < endTime` and `amount >= 0`. The API
+validates all of this first and gives clear messages. The constraints are a safety net for data that
+doesn't come through the API, like seeds or manual SQL. Prisma's schema language can't describe
+CHECK constraints, which is why they're written by hand in those migrations. If you change a rule in
+the validator, add a new migration that changes the constraint too.
+
+**Times are `"HH:mm"` text, not `TIME` as in the ERD.** Zero-padded 24-hour times sort correctly as
+text, and Prisma would turn a `TIME` column into a JavaScript `Date` on 1 January 1970, which brings
+timezone conversions. The API contract is the same either way.
 
 Allowed values:
 
-| Field                 | Values                                             |
-| --------------------- | -------------------------------------------------- |
-| `setting`             | `INDOOR`, `OUTDOOR`                                |
-| `weekday`             | `MONDAY` … `SUNDAY`                                |
-| `costItems.type`      | `MEMBERSHIP`, `REGISTRATION`, `EQUIPMENT`, `OTHER` |
-| `costItems.frequency` | `ONCE`, `PER_SESSION`, `MONTHLY`, `YEARLY`         |
+| Field                 | Values                                                    |
+| --------------------- | --------------------------------------------------------- |
+| `locationType`        | `INDOOR`, `OUTDOOR`                                       |
+| `schedules.dayOfWeek` | `MONDAY` … `SUNDAY`                                       |
+| `costItems.type`      | Free text, 1–100 characters, Dutch (e.g. `"Contributie"`) |
+| `costItems.frequency` | `ONE_TIME`, `MONTHLY`, `YEARLY`                           |
 
 ## How a request flows
 
@@ -56,7 +63,7 @@ Take `POST /api/activities`:
 | 3    | `src/controllers/activities.controller.ts`    | Validates the body with `activityBodySchema.parse()`. Invalid input gives a 400 with a list of fields.                          |
 | 4    | `src/validators/activities.validator.ts`      | The Zod rules: lengths, ages, times, amounts and allowed values.                                                                |
 | 5    | `src/services/activities.service.ts`          | Business rules: the sport must exist, the club comes from the logged-in user, picks 403 or 404 when PUT/DELETE matched nothing. |
-| 6    | `src/repositories/activities.repository.ts`   | The Prisma queries. Activity and cost items are saved in one transaction. PUT/DELETE only match `id` + `clubId`.                |
+| 6    | `src/repositories/activities.repository.ts`   | The Prisma queries. Activity, time slots and cost items are saved in one transaction. PUT/DELETE only match `id` + `clubId`.    |
 | 7    | `src/services/activities.service.ts`          | `toActivityResponse()` turns the database record into the response DTO (`src/types/activities.types.ts`).                       |
 | 8    | `src/middleware/errorHandler.ts`              | Any `AppError` or `ZodError` thrown along the way becomes a JSON error with the right status code.                              |
 
@@ -117,11 +124,13 @@ TOKEN=$(npm run -s token:dev -- vertegenwoordiger@demo-club.nl)
 }
 ```
 
-### POST /api/activities: create an activity with several cost items
+### POST /api/activities: create an activity with time slots and cost items
 
-Send all cost items in the `costItems` array. `costItems` is required, and `[]` means the
-activity is free. A `clubId` in the body is ignored: the club is always the one of the logged-in
-representative.
+- `schedules` is required: 1 to 14 weekly time slots. Each slot is within one day (`startTime`
+  before `endTime`). Two slots on the same day may not overlap; slots that only touch
+  (17:00–18:00 and 18:00–19:00) are fine.
+- `costItems` is required, and `[]` means the activity is free.
+- A `clubId` in the body is ignored: the club is always the one of the logged-in representative.
 
 ```bash
 curl -X POST http://localhost:3000/api/activities \
@@ -132,15 +141,16 @@ curl -X POST http://localhost:3000/api/activities \
     "sportId": 2,
     "minAge": 5,
     "maxAge": 8,
-    "setting": "INDOOR",
-    "weekday": "SATURDAY",
-    "startTime": "09:00",
-    "endTime": "09:45",
+    "locationType": "INDOOR",
     "location": "Zwembad De Tongelreep, Eindhoven",
+    "schedules": [
+      { "dayOfWeek": "SATURDAY", "startTime": "09:00", "endTime": "09:45" },
+      { "dayOfWeek": "WEDNESDAY", "startTime": "16:00", "endTime": "16:45" }
+    ],
     "costItems": [
-      { "type": "REGISTRATION", "amount": "20.00", "frequency": "ONCE" },
-      { "type": "MEMBERSHIP", "amount": "32.50", "frequency": "MONTHLY" },
-      { "type": "EQUIPMENT", "amount": "12.95", "frequency": "YEARLY" }
+      { "type": "Inschrijfgeld", "amount": "20.00", "frequency": "ONE_TIME" },
+      { "type": "Contributie", "amount": "32.50", "frequency": "MONTHLY" },
+      { "type": "Zwemkleding", "amount": "12.95", "frequency": "YEARLY" }
     ]
   }'
 ```
@@ -163,20 +173,24 @@ Response `201`. This is also the shape of every activity in the other responses:
   },
   "minAge": 5,
   "maxAge": 8,
-  "setting": "INDOOR",
-  "weekday": "SATURDAY",
-  "startTime": "09:00",
-  "endTime": "09:45",
+  "locationType": "INDOOR",
   "location": "Zwembad De Tongelreep, Eindhoven",
-  "costItems": [
-    { "id": 1, "type": "REGISTRATION", "amount": "20.00", "frequency": "ONCE" },
-    { "id": 2, "type": "MEMBERSHIP", "amount": "32.50", "frequency": "MONTHLY" },
-    { "id": 3, "type": "EQUIPMENT", "amount": "12.95", "frequency": "YEARLY" }
+  "schedules": [
+    { "id": 2, "dayOfWeek": "WEDNESDAY", "startTime": "16:00", "endTime": "16:45" },
+    { "id": 1, "dayOfWeek": "SATURDAY", "startTime": "09:00", "endTime": "09:45" }
   ],
+  "costItems": [
+    { "id": 1, "type": "Inschrijfgeld", "amount": "20.00", "frequency": "ONE_TIME" },
+    { "id": 2, "type": "Contributie", "amount": "32.50", "frequency": "MONTHLY" },
+    { "id": 3, "type": "Zwemkleding", "amount": "12.95", "frequency": "YEARLY" }
+  ],
+  "approvalStatus": "APPROVED",
   "createdAt": "2026-11-15T10:30:00.000Z",
   "updatedAt": "2026-11-15T10:30:00.000Z"
 }
 ```
+
+`schedules` is sorted from Monday to Sunday, then by start time.
 
 ### GET /api/activities
 
@@ -205,23 +219,25 @@ Returns one activity in the shape above, or `404 { "error": { "message": "Activi
 
 ### PUT /api/activities/:id
 
-Send the **complete** activity, with the same body as POST. Cost items are **replaced**, not merged:
+Send the **complete** activity, with the same body as POST. Time slots and cost items are
+**replaced**, not merged:
 
-- All existing cost items of the activity are deleted.
-- The cost items in your request are created, with new ids.
-- To keep an item, include it again. To remove all items (free activity), send `"costItems": []`.
+- All existing time slots and cost items of the activity are deleted.
+- The ones in your request are created, with new ids.
+- To keep one, include it again. To remove all cost items (free activity), send `"costItems": []`.
 
 This happens in one transaction, so if anything fails, nothing changes. Response `200` with the
 updated activity. A representative of another club gets `403`.
 
 ### DELETE /api/activities/:id
 
-Deletes the activity and its cost items. Response `204` with no body.
+Deletes the activity with its time slots and cost items, and the saved entries and interests of
+parents for it. Response `204` with no body.
 
 ## Costs: why there is no total
 
 Each cost item is returned with its own frequency. We do not add them up, because
-"€20 once + €32.50 per month + €12.95 per year" is not one meaningful number. The frontend shows
+"€20 one time + €32.50 per month + €12.95 per year" is not one meaningful number. The frontend shows
 the items separately.
 
 Amounts are `DECIMAL` in MySQL and strings like `"32.50"` in JSON. They are never converted to a
@@ -233,7 +249,8 @@ API accepts both `"32.50"` and `32.5` as input.
 Two kinds of tests:
 
 - `tests/activities.test.ts` calls the API and uses the real `local_heroes_test` database. It empties
-  the tables before each test. It covers saving activities with cost items, the age and sport filters
+  the tables before each test. It covers saving activities with time slots (sorting, overlaps) and
+  cost items, the age and sport filters
   (including the boundary ages), pagination, validation errors, the unknown-sport check, 401s, that
   one club cannot change or delete another club's activity, and that the database CHECK constraints
   refuse bad rows.
@@ -249,10 +266,17 @@ Two kinds of tests:
   token or the request. The login feature should use `createRepresentativeToken()` from
   `src/services/auth.service.ts` after checking the password. Until then, use `npm run token:dev`
   (it refuses to run in production).
-- **Clubs and representatives** are described in [clubs.md](clubs.md). Clubs have an approval
-  status, but nothing enforces it yet: activities of not-yet-approved clubs are visible for now.
+- **Clubs and representatives** are described in [clubs.md](clubs.md).
+- **Reviewing.** New and changed activities are `PENDING`. The public endpoints only show
+  activities that are `APPROVED` and whose club is `APPROVED` too; anything else is a `404`.
+  Administrators approve or reject them, see [admin.md](admin.md).
 - **Free activity** = an empty `costItems` list.
-- **One weekly time slot** per activity, within one day (`startTime` before `endTime`).
+- **One or more weekly time slots** per activity, each within one day (`startTime` before `endTime`).
+  No dates, holidays or exceptions yet.
+- **Cost frequencies** are `ONE_TIME`, `MONTHLY` and `YEARLY` only, as agreed with the stakeholder
+  in December 2026. A per-session price (strippenkaart) can't be entered. The migration
+  `*_align_activities_with_erd` turned existing `ONCE` and `PER_SESSION` items into `ONE_TIME` and
+  the old fixed cost types into Dutch text (`Contributie`, `Inschrijfgeld`, `Materiaal`, `Overig`).
 - **API messages are in English**, like the existing errors. The frontend shows Dutch text to users.
   Sport names are Dutch because they come straight from the database.
 

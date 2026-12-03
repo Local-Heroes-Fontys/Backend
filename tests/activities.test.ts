@@ -20,23 +20,23 @@ function validBody(overrides: Record<string, unknown> = {}) {
     sportId,
     minAge: 8,
     maxAge: 10,
-    setting: 'OUTDOOR',
-    weekday: 'WEDNESDAY',
-    startTime: '17:00',
-    endTime: '18:30',
+    locationType: 'OUTDOOR',
     location: 'Sportpark Eindhoven Noord',
+    schedules: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:30' }],
     costItems: [
-      { type: 'MEMBERSHIP', amount: '15.50', frequency: 'MONTHLY' },
-      { type: 'REGISTRATION', amount: 25, frequency: 'ONCE' },
+      { type: 'Contributie', amount: '15.50', frequency: 'MONTHLY' },
+      { type: 'Inschrijfgeld', amount: 25, frequency: 'ONE_TIME' },
     ],
     ...overrides,
   };
 }
 
+// Approved, so its activities can become visible to parents. tests/admin.test.ts covers the rest.
 async function createClubWithRepresentative(name: string) {
   const club = await prisma.sportsClub.create({
     data: {
       name,
+      approvalStatus: 'APPROVED',
       description: 'Een sportclub voor de tests.',
       address: 'Teststraat 1, Eindhoven',
       contactName: 'Contact',
@@ -60,9 +60,23 @@ async function createActivityAs(token: string, overrides: Record<string, unknown
   return res.body;
 }
 
+/** Like an administrator approving it (written directly, see tests/admin.test.ts for the API). */
+async function createApprovedActivityAs(token: string, overrides: Record<string, unknown> = {}) {
+  const created = await createActivityAs(token, overrides);
+  await prisma.activity.update({
+    where: { id: created.id },
+    data: { approvalStatus: 'APPROVED', reviewedAt: new Date() },
+  });
+  // Read back, because the approval also changes `updatedAt`.
+  const res = await request(app).get(`/api/activities/${created.id}`);
+  expect(res.body.approvalStatus).toBe('APPROVED');
+  return res.body;
+}
+
 beforeEach(async () => {
   // Start every test with empty tables. Children first, because of the foreign keys.
   await prisma.costItem.deleteMany();
+  await prisma.activitySchedule.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();
@@ -89,17 +103,48 @@ describe('GET /api/sports', () => {
 });
 
 describe('POST /api/activities', () => {
-  it('saves the activity with all its cost items', async () => {
+  it('saves the activity with all its time slots and cost items', async () => {
     const created = await createActivityAs(ownToken);
 
     expect(created.sport).toEqual({ id: sportId, name: 'Voetbal' });
     expect(created.club.name).toBe('OwnClub');
     expect(new Date(created.createdAt).toISOString()).toBe(created.createdAt);
+    expect(created.locationType).toBe('OUTDOOR');
+    expect(created.schedules).toEqual([
+      { id: expect.any(Number), dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:30' },
+    ]);
     expect(created.costItems).toEqual([
-      { id: expect.any(Number), type: 'MEMBERSHIP', amount: '15.50', frequency: 'MONTHLY' },
-      { id: expect.any(Number), type: 'REGISTRATION', amount: '25.00', frequency: 'ONCE' },
+      { id: expect.any(Number), type: 'Contributie', amount: '15.50', frequency: 'MONTHLY' },
+      { id: expect.any(Number), type: 'Inschrijfgeld', amount: '25.00', frequency: 'ONE_TIME' },
     ]);
     expect(await prisma.costItem.count({ where: { activityId: created.id } })).toBe(2);
+  });
+
+  it('sorts the time slots from Monday to Sunday, then by start time', async () => {
+    const created = await createActivityAs(ownToken, {
+      schedules: [
+        { dayOfWeek: 'SATURDAY', startTime: '09:00', endTime: '10:00' },
+        { dayOfWeek: 'MONDAY', startTime: '19:00', endTime: '20:00' },
+        { dayOfWeek: 'MONDAY', startTime: '17:00', endTime: '18:00' },
+      ],
+    });
+
+    expect(
+      created.schedules.map(
+        (slot: { dayOfWeek: string; startTime: string }) => `${slot.dayOfWeek} ${slot.startTime}`,
+      ),
+    ).toEqual(['MONDAY 17:00', 'MONDAY 19:00', 'SATURDAY 09:00']);
+  });
+
+  it('allows two slots on the same day that only touch', async () => {
+    const created = await createActivityAs(ownToken, {
+      schedules: [
+        { dayOfWeek: 'MONDAY', startTime: '17:00', endTime: '18:00' },
+        { dayOfWeek: 'MONDAY', startTime: '18:00', endTime: '19:00' },
+      ],
+    });
+
+    expect(created.schedules).toHaveLength(2);
   });
 
   it('allows an empty cost list for a free activity', async () => {
@@ -135,18 +180,48 @@ describe('POST /api/activities', () => {
   it.each([
     ['minAge greater than maxAge', { minAge: 12, maxAge: 8 }, 'minAge'],
     ['a negative age', { minAge: -1 }, 'minAge'],
-    ['endTime before startTime', { startTime: '18:00', endTime: '17:00' }, 'endTime'],
-    ['an invalid time', { startTime: '25:00' }, 'startTime'],
+    [
+      'endTime before startTime',
+      { schedules: [{ dayOfWeek: 'MONDAY', startTime: '18:00', endTime: '17:00' }] },
+      'schedules.0.endTime',
+    ],
+    [
+      'an invalid time',
+      { schedules: [{ dayOfWeek: 'MONDAY', startTime: '25:00', endTime: '26:00' }] },
+      'schedules.0.startTime',
+    ],
+    [
+      'an unknown day',
+      { schedules: [{ dayOfWeek: 'SOMEDAY', startTime: '17:00', endTime: '18:00' }] },
+      'schedules.0.dayOfWeek',
+    ],
+    [
+      'overlapping time slots on the same day',
+      {
+        schedules: [
+          { dayOfWeek: 'MONDAY', startTime: '17:00', endTime: '18:30' },
+          { dayOfWeek: 'MONDAY', startTime: '18:00', endTime: '19:00' },
+        ],
+      },
+      'schedules.1',
+    ],
+    ['no time slots', { schedules: [] }, 'schedules'],
+    ['missing time slots', { schedules: undefined }, 'schedules'],
     ['a too short name', { name: 'ab' }, 'name'],
-    ['an unknown setting', { setting: 'ON_THE_MOON' }, 'setting'],
+    ['an unknown location type', { locationType: 'ON_THE_MOON' }, 'locationType'],
     [
       'a negative amount',
-      { costItems: [{ type: 'OTHER', amount: '-5', frequency: 'ONCE' }] },
+      { costItems: [{ type: 'Overig', amount: '-5', frequency: 'ONE_TIME' }] },
       'costItems.0.amount',
     ],
     [
-      'an unknown frequency',
-      { costItems: [{ type: 'OTHER', amount: '5', frequency: 'WEEKLY' }] },
+      'a blank cost type',
+      { costItems: [{ type: '   ', amount: '5', frequency: 'ONE_TIME' }] },
+      'costItems.0.type',
+    ],
+    [
+      'a frequency that no longer exists',
+      { costItems: [{ type: 'Les', amount: '5', frequency: 'PER_SESSION' }] },
       'costItems.0.frequency',
     ],
     ['missing cost items', { costItems: undefined }, 'costItems'],
@@ -174,9 +249,9 @@ describe('POST /api/activities', () => {
 
 describe('GET /api/activities', () => {
   it('filters on child age, including the min and max age themselves', async () => {
-    await createActivityAs(ownToken, { name: 'Kleuters', minAge: 4, maxAge: 6 });
-    await createActivityAs(ownToken, { name: 'Jeugd', minAge: 6, maxAge: 10 });
-    await createActivityAs(ownToken, { name: 'Tieners', minAge: 11, maxAge: 15 });
+    await createApprovedActivityAs(ownToken, { name: 'Kleuters', minAge: 4, maxAge: 6 });
+    await createApprovedActivityAs(ownToken, { name: 'Jeugd', minAge: 6, maxAge: 10 });
+    await createApprovedActivityAs(ownToken, { name: 'Tieners', minAge: 11, maxAge: 15 });
 
     const names = async (age: number) =>
       (await request(app).get(`/api/activities?age=${age}`)).body.data.map(
@@ -190,8 +265,8 @@ describe('GET /api/activities', () => {
 
   it('filters on sport', async () => {
     const judo = await prisma.sport.create({ data: { name: 'Judo' } });
-    await createActivityAs(ownToken, { name: 'Voetbal' });
-    await createActivityAs(ownToken, { name: 'Judoles', sportId: judo.id });
+    await createApprovedActivityAs(ownToken, { name: 'Voetbal' });
+    await createApprovedActivityAs(ownToken, { name: 'Judoles', sportId: judo.id });
 
     const res = await request(app).get(`/api/activities?sportId=${judo.id}`);
 
@@ -200,8 +275,8 @@ describe('GET /api/activities', () => {
 
   it('filters on club', async () => {
     const { token: thirdToken, club: thirdClub } = await createClubWithRepresentative('ThirdClub');
-    await createActivityAs(ownToken, { name: 'Van OwnClub' });
-    await createActivityAs(thirdToken, { name: 'Van ThirdClub' });
+    await createApprovedActivityAs(ownToken, { name: 'Van OwnClub' });
+    await createApprovedActivityAs(thirdToken, { name: 'Van ThirdClub' });
 
     const res = await request(app).get(`/api/activities?clubId=${thirdClub.id}`);
 
@@ -210,13 +285,40 @@ describe('GET /api/activities', () => {
 
   it('paginates the results', async () => {
     for (const name of ['Een', 'Twee', 'Drie']) {
-      await createActivityAs(ownToken, { name });
+      await createApprovedActivityAs(ownToken, { name });
     }
 
     const res = await request(app).get('/api/activities?page=2&pageSize=2');
 
     expect(res.body.data.map((a: { name: string }) => a.name)).toEqual(['Drie']);
     expect(res.body.pagination).toEqual({ page: 2, pageSize: 2, total: 3, totalPages: 2 });
+  });
+
+  it('only shows approved activities of approved clubs', async () => {
+    await createApprovedActivityAs(ownToken, { name: 'Goedgekeurd' });
+    await createActivityAs(ownToken, { name: 'Wacht op beoordeling' });
+    const rejected = await createActivityAs(ownToken, { name: 'Afgewezen' });
+    await prisma.activity.update({
+      where: { id: rejected.id },
+      data: { approvalStatus: 'REJECTED', reviewedAt: new Date() },
+    });
+    const pendingClub = await createClubWithRepresentative('PendingClub');
+    await prisma.sportsClub.update({
+      where: { id: pendingClub.club.id },
+      data: { approvalStatus: 'PENDING' },
+    });
+    const ofPendingClub = await createActivityAs(pendingClub.token, {
+      name: 'Van een club in beoordeling',
+    });
+    await prisma.activity.update({
+      where: { id: ofPendingClub.id },
+      data: { approvalStatus: 'APPROVED', reviewedAt: new Date() },
+    });
+
+    const res = await request(app).get('/api/activities');
+
+    expect(res.body.data.map((a: { name: string }) => a.name)).toEqual(['Goedgekeurd']);
+    expect(res.body.pagination.total).toBe(1);
   });
 
   it('returns 400 for an invalid age', async () => {
@@ -228,7 +330,7 @@ describe('GET /api/activities', () => {
 
 describe('GET /api/activities/:id', () => {
   it('returns the details with sport, club contact and costs', async () => {
-    const created = await createActivityAs(ownToken);
+    const created = await createApprovedActivityAs(ownToken);
 
     const res = await request(app).get(`/api/activities/${created.id}`);
 
@@ -242,6 +344,14 @@ describe('GET /api/activities/:id', () => {
       contactPhone: '040 123 4567',
       contactEmail: 'info@ownclub.nl',
     });
+  });
+
+  it('returns 404 for an activity that is not approved yet', async () => {
+    const created = await createActivityAs(ownToken);
+
+    const res = await request(app).get(`/api/activities/${created.id}`);
+
+    expect(res.status).toBe(404);
   });
 
   it('returns 404 for an unknown id', async () => {
@@ -264,10 +374,7 @@ describe('database constraints', () => {
         clubId: club.id,
         minAge: 8,
         maxAge: 10,
-        setting: 'OUTDOOR',
-        weekday: 'WEDNESDAY',
-        startTime: '17:00',
-        endTime: '18:30',
+        locationType: 'OUTDOOR',
         location: 'Sportpark',
         ...overrides,
       },
@@ -276,27 +383,49 @@ describe('database constraints', () => {
 
   it.each([
     ['minAge greater than maxAge', { minAge: 12, maxAge: 8 }],
-    ['an invalid time', { startTime: '9:00' }],
-    ['endTime before startTime', { startTime: '18:00', endTime: '17:00' }],
     ['a blank name', { name: '   ' }],
   ])('rejects %s', async (_case, overrides) => {
     await expect(insertActivity(overrides)).rejects.toThrow();
     expect(await prisma.activity.count()).toBe(0);
   });
 
-  it('rejects a negative cost amount', async () => {
+  it.each([
+    ['an invalid time', '9:00', '18:30'],
+    ['endTime before startTime', '18:00', '17:00'],
+  ])('rejects a time slot with %s', async (_case, startTime, endTime) => {
+    const activity = await insertActivity({});
+
+    await expect(
+      prisma.activitySchedule.create({
+        data: { activityId: activity.id, dayOfWeek: 'MONDAY', startTime, endTime },
+      }),
+    ).rejects.toThrow();
+    expect(await prisma.activitySchedule.count()).toBe(0);
+  });
+
+  it.each([
+    ['a negative amount', { amount: '-1.00' }],
+    ['a blank type', { type: '   ' }],
+  ])('rejects a cost item with %s', async (_case, overrides) => {
     const activity = await insertActivity({});
 
     await expect(
       prisma.costItem.create({
-        data: { activityId: activity.id, type: 'OTHER', amount: '-1.00', frequency: 'ONCE' },
+        data: {
+          activityId: activity.id,
+          type: 'Overig',
+          amount: '1.00',
+          frequency: 'ONE_TIME',
+          ...overrides,
+        },
       }),
     ).rejects.toThrow();
+    expect(await prisma.costItem.count()).toBe(0);
   });
 });
 
 describe('PUT /api/activities/:id', () => {
-  it('updates the activity and replaces its cost items', async () => {
+  it('updates the activity and replaces its time slots and cost items', async () => {
     const created = await createActivityAs(ownToken);
 
     const res = await request(app)
@@ -305,34 +434,61 @@ describe('PUT /api/activities/:id', () => {
       .send(
         validBody({
           name: 'Nieuwe naam',
-          costItems: [{ type: 'EQUIPMENT', amount: '9.99', frequency: 'YEARLY' }],
+          schedules: [
+            { dayOfWeek: 'TUESDAY', startTime: '16:00', endTime: '17:00' },
+            { dayOfWeek: 'THURSDAY', startTime: '16:00', endTime: '17:00' },
+          ],
+          costItems: [{ type: 'Voetbalschoenen', amount: '9.99', frequency: 'YEARLY' }],
         }),
       );
 
     expect(res.status).toBe(200);
     expect(res.body.name).toBe('Nieuwe naam');
     expect(res.body.createdAt).toBe(created.createdAt);
-    expect(res.body.costItems).toEqual([
-      { id: expect.any(Number), type: 'EQUIPMENT', amount: '9.99', frequency: 'YEARLY' },
+    expect(res.body.schedules.map((slot: { dayOfWeek: string }) => slot.dayOfWeek)).toEqual([
+      'TUESDAY',
+      'THURSDAY',
     ]);
-    // The old cost items are gone from the database, not just from the response.
+    expect(res.body.costItems).toEqual([
+      { id: expect.any(Number), type: 'Voetbalschoenen', amount: '9.99', frequency: 'YEARLY' },
+    ]);
+    // The old time slots and cost items are gone from the database, not just from the response.
+    expect(await prisma.activitySchedule.count()).toBe(2);
     expect(await prisma.costItem.count()).toBe(1);
   });
 
-  it('leaves the activity unchanged when the input is invalid', async () => {
-    const created = await createActivityAs(ownToken);
+  it('sends an approved activity back to PENDING, so the changes are reviewed', async () => {
+    const created = await createApprovedActivityAs(ownToken);
 
     const res = await request(app)
       .put(`/api/activities/${created.id}`)
       .set('Authorization', `Bearer ${ownToken}`)
-      .send(validBody({ name: 'Nieuwe naam', costItems: [{ type: 'OTHER', amount: '-1' }] }));
+      .send(validBody({ name: 'Nieuwe naam', approvalStatus: 'APPROVED' }));
+
+    expect(res.status).toBe(200);
+    expect(res.body.approvalStatus).toBe('PENDING');
+    expect(await prisma.activity.findUniqueOrThrow({ where: { id: created.id } })).toMatchObject({
+      approvalStatus: 'PENDING',
+      reviewedAt: null,
+      reviewedById: null,
+    });
+    expect((await request(app).get(`/api/activities/${created.id}`)).status).toBe(404);
+  });
+
+  it('leaves the activity unchanged when the input is invalid', async () => {
+    const created = await createApprovedActivityAs(ownToken);
+
+    const res = await request(app)
+      .put(`/api/activities/${created.id}`)
+      .set('Authorization', `Bearer ${ownToken}`)
+      .send(validBody({ name: 'Nieuwe naam', costItems: [{ type: 'Overig', amount: '-1' }] }));
 
     expect(res.status).toBe(400);
     expect((await request(app).get(`/api/activities/${created.id}`)).body).toEqual(created);
   });
 
   it("returns 403 for another club's activity and changes nothing", async () => {
-    const created = await createActivityAs(ownToken);
+    const created = await createApprovedActivityAs(ownToken);
 
     const res = await request(app)
       .put(`/api/activities/${created.id}`)
@@ -345,7 +501,7 @@ describe('PUT /api/activities/:id', () => {
 });
 
 describe('DELETE /api/activities/:id', () => {
-  it('deletes the activity and its cost items', async () => {
+  it('deletes the activity, its time slots and its cost items', async () => {
     const created = await createActivityAs(ownToken);
 
     const res = await request(app)
@@ -354,6 +510,7 @@ describe('DELETE /api/activities/:id', () => {
 
     expect(res.status).toBe(204);
     expect(await prisma.activity.count()).toBe(0);
+    expect(await prisma.activitySchedule.count()).toBe(0);
     expect(await prisma.costItem.count()).toBe(0);
   });
 

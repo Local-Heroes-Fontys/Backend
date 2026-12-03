@@ -38,10 +38,49 @@ async function seedDemoClub() {
   });
 }
 
+// A demo administrator, so you can try the review endpoints locally (see `npm run token:dev`).
+// Never created in production: use `npm run admin:create` there, with a real password.
+async function seedDemoAdministrator() {
+  const email = 'beheerder@localheroes.nl';
+  if (await prisma.administrator.findUnique({ where: { email } })) return;
+
+  await prisma.administrator.create({
+    data: { name: 'Demo Beheerder', email, passwordHash: await hashPassword('demo-wachtwoord') },
+  });
+}
+
+// Fictional funds, so the frontend has something to show locally. Never created in production:
+// administrators enter the real funds through /api/admin/funds.
+const DEMO_FUNDS = [
+  {
+    name: 'Voorbeeld Sportfonds Jeugd',
+    description:
+      'Betaalt de contributie en sportkleding voor kinderen uit gezinnen met een laag inkomen. ' +
+      'Een leerkracht of hulpverlener vraagt het aan.',
+    applicant: 'CONTACT_PERSON',
+    applicationLink: 'https://example.org/sportfonds-jeugd',
+  },
+  {
+    name: 'Voorbeeld Gemeentelijke Bijdrage',
+    description:
+      'Een jaarlijkse bijdrage voor sport en cultuur. Ouders vragen het zelf aan met DigiD.',
+    applicant: 'PARENT_DIGID',
+    applicationLink: 'https://example.org/bijdrage',
+  },
+] as const;
+
+async function seedDemoFunds() {
+  for (const fund of DEMO_FUNDS) {
+    await prisma.fund.upsert({ where: { name: fund.name }, update: {}, create: fund });
+  }
+}
+
 async function main() {
   await seedSports();
   if (process.env.NODE_ENV !== 'production') {
     await seedDemoClub();
+    await seedDemoAdministrator();
+    await seedDemoFunds();
   }
   console.log('Seed finished');
 }

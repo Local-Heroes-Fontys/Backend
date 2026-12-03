@@ -36,12 +36,14 @@ without breaking existing accounts.
 
 ## Endpoints
 
-| Method | URL              | Who                                      | Success |
-| ------ | ---------------- | ---------------------------------------- | ------- |
-| POST   | `/api/clubs`     | everyone (registers a new club)          | 201     |
-| GET    | `/api/clubs`     | everyone (paginated: `page`, `pageSize`) | 200     |
-| GET    | `/api/clubs/:id` | everyone                                 | 200     |
-| PUT    | `/api/clubs/:id` | representative of that club              | 200     |
+| Method | URL              | Who                                                  | Success |
+| ------ | ---------------- | ---------------------------------------------------- | ------- |
+| POST   | `/api/clubs`     | everyone (registers a new club)                      | 201     |
+| GET    | `/api/clubs`     | everyone; only `APPROVED` clubs (`page`, `pageSize`) | 200     |
+| GET    | `/api/clubs/:id` | everyone; a club that is not `APPROVED` is a `404`   | 200     |
+| PUT    | `/api/clubs/:id` | representative of that club (club goes to `PENDING`) | 200     |
+
+Administrators see and review clubs of every status under `/api/admin`, see [admin.md](admin.md).
 
 Other status codes: `400` invalid input, `401` no or invalid token, `403` another club, `404` club
 not found, `409` representative email already in use.
@@ -79,10 +81,10 @@ The club and representative are saved in one transaction. The new club is always
 ### PUT /api/clubs/:id
 
 Send all club fields (the `club` object above). They replace the current details, so an optional
-field you leave out is cleared (`null`). The approval status cannot be changed this way.
+field you leave out is cleared (`null`). The approval status cannot be set this way: the changed
+details have not been reviewed, so the club goes back to `PENDING` (and is hidden, with its
+activities) until an administrator approves it again. A rejected club can use this to try again.
 
 ## Not part of this feature
 
-- **Reviewing clubs**: the ERD's `approved_by` (an admin), approving/rejecting, and hiding clubs
-  and activities that are not approved.
 - **Logging in** with the representative's password. Until then, use `npm run token:dev`.

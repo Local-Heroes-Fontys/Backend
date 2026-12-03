@@ -49,9 +49,18 @@ async function registerClub(
   } as { club: { id: number; name: string }; representative: { id: number }; token: string };
 }
 
+// Like an administrator approving it (written directly, see tests/admin.test.ts for the API).
+async function approveClub(id: number) {
+  await prisma.sportsClub.update({
+    where: { id },
+    data: { approvalStatus: 'APPROVED', reviewedAt: new Date() },
+  });
+}
+
 beforeEach(async () => {
   // Start every test with empty tables. Children first, because of the foreign keys.
   await prisma.costItem.deleteMany();
+  await prisma.activitySchedule.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();
@@ -192,7 +201,8 @@ describe('POST /api/clubs', () => {
 describe('GET /api/clubs', () => {
   it('lists the clubs with pagination and without representatives', async () => {
     for (const [i, name] of ['Een', 'Twee', 'Drie'].entries()) {
-      await registerClub({ name }, { email: `rep${i}@club.nl` });
+      const { club } = await registerClub({ name }, { email: `rep${i}@club.nl` });
+      await approveClub(club.id);
     }
 
     const res = await request(app).get('/api/clubs?page=2&pageSize=2');
@@ -202,16 +212,41 @@ describe('GET /api/clubs', () => {
     expect(res.body.data[0]).not.toHaveProperty('representatives');
     expect(res.body.pagination).toEqual({ page: 2, pageSize: 2, total: 3, totalPages: 2 });
   });
+
+  it('only shows approved clubs', async () => {
+    const approved = await registerClub({ name: 'Goedgekeurd' }, { email: 'a@club.nl' });
+    await approveClub(approved.club.id);
+    await registerClub({ name: 'Wacht op beoordeling' }, { email: 'b@club.nl' });
+    const rejected = await registerClub({ name: 'Afgewezen' }, { email: 'c@club.nl' });
+    await prisma.sportsClub.update({
+      where: { id: rejected.club.id },
+      data: { approvalStatus: 'REJECTED', reviewedAt: new Date() },
+    });
+
+    const res = await request(app).get('/api/clubs');
+
+    expect(res.body.data.map((c: { name: string }) => c.name)).toEqual(['Goedgekeurd']);
+    expect(res.body.pagination.total).toBe(1);
+  });
 });
 
 describe('GET /api/clubs/:id', () => {
   it('returns the club', async () => {
     const { club } = await registerClub();
+    await approveClub(club.id);
 
     const res = await request(app).get(`/api/clubs/${club.id}`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(club);
+    expect(res.body).toEqual({ ...club, approvalStatus: 'APPROVED' });
+  });
+
+  it('returns 404 for a club that is not approved yet', async () => {
+    const { club } = await registerClub();
+
+    const res = await request(app).get(`/api/clubs/${club.id}`);
+
+    expect(res.status).toBe(404);
   });
 
   it('returns 404 for an unknown id', async () => {
@@ -238,6 +273,23 @@ describe('PUT /api/clubs/:id', () => {
     });
   });
 
+  it('sends an approved club back to PENDING, so the new details are reviewed', async () => {
+    const { club, token } = await registerClub();
+    await approveClub(club.id);
+
+    const res = await request(app)
+      .put(`/api/clubs/${club.id}`)
+      .set('Authorization', `Bearer ${token}`)
+      .send(clubBody({ name: 'Nieuwe naam' }));
+
+    expect(res.status).toBe(200);
+    expect(res.body.approvalStatus).toBe('PENDING');
+    expect(await prisma.sportsClub.findUniqueOrThrow({ where: { id: club.id } })).toMatchObject({
+      reviewedAt: null,
+      reviewedById: null,
+    });
+  });
+
   it('clears optional fields that are left out, because PUT replaces all details', async () => {
     const { club, token } = await registerClub();
 
@@ -260,7 +312,9 @@ describe('PUT /api/clubs/:id', () => {
       .send(clubBody({ name: 'Overgenomen' }));
 
     expect(res.status).toBe(403);
-    expect((await request(app).get(`/api/clubs/${club.id}`)).body.name).toBe(club.name);
+    expect((await prisma.sportsClub.findUniqueOrThrow({ where: { id: club.id } })).name).toBe(
+      club.name,
+    );
   });
 
   it('returns 404 for an unknown club', async () => {

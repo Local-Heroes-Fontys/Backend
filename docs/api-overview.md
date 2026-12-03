@@ -4,7 +4,8 @@ Every endpoint on one page. The base URL is `/api`. Request and response details
 feature docs. All errors use the shape in [architecture.md](architecture.md#errors).
 
 **Who:** _public_ = no token needed. _representative_ = `Authorization: Bearer <token>` of a club
-representative (`npm run token:dev -- <email>` locally). _parent (URL)_ = the parent is taken from
+representative (`npm run token:dev -- <email>` locally). _administrator_ = the same with an
+administrator's token. _parent (URL)_ = the parent is taken from
 the URL; there is no parent login yet.
 
 | Method | URL                                                                 | Who                                      | Success   | Doc                                                 |
@@ -29,6 +30,22 @@ the URL; there is no parent login yet.
 | GET    | `/parents/:parentId/children/:childId/saved-activities`             | parent (URL)                             | 200       | [parents](parents-and-children.md#saved-activities) |
 | PUT    | `/parents/:parentId/children/:childId/saved-activities/:activityId` | parent (URL)                             | 201 / 200 | [parents](parents-and-children.md#saved-activities) |
 | DELETE | `/parents/:parentId/children/:childId/saved-activities/:activityId` | parent (URL)                             | 204       | [parents](parents-and-children.md#saved-activities) |
+| GET    | `/parents/:parentId/interests`                                      | parent (URL)                             | 200       | [interests](interests.md)                           |
+| POST   | `/parents/:parentId/interests`                                      | parent (URL)                             | 201       | [interests](interests.md)                           |
+| DELETE | `/parents/:parentId/interests/:id`                                  | parent (URL)                             | 204       | [interests](interests.md)                           |
+| GET    | `/interests?status&activityId&page&pageSize`                        | representative (own club's interests)    | 200       | [interests](interests.md)                           |
+| PUT    | `/interests/:id/status`                                             | representative of the activity's club    | 200       | [interests](interests.md)                           |
+| GET    | `/funds`                                                            | public                                   | 200       | [funds](funds.md)                                   |
+| GET    | `/funds/:id`                                                        | public                                   | 200       | [funds](funds.md)                                   |
+| GET    | `/admin/clubs?approvalStatus&page&pageSize`                         | administrator                            | 200       | [admin](admin.md)                                   |
+| GET    | `/admin/clubs/:id`                                                  | administrator                            | 200       | [admin](admin.md)                                   |
+| PUT    | `/admin/clubs/:id/approval-status`                                  | administrator                            | 200       | [admin](admin.md)                                   |
+| GET    | `/admin/activities?approvalStatus&sportId&clubId&age&page&pageSize` | administrator                            | 200       | [admin](admin.md)                                   |
+| GET    | `/admin/activities/:id`                                             | administrator                            | 200       | [admin](admin.md)                                   |
+| PUT    | `/admin/activities/:id/approval-status`                             | administrator                            | 200       | [admin](admin.md)                                   |
+| POST   | `/admin/funds`                                                      | administrator                            | 201       | [funds](funds.md)                                   |
+| PUT    | `/admin/funds/:id`                                                  | administrator                            | 200       | [funds](funds.md)                                   |
+| DELETE | `/admin/funds/:id`                                                  | administrator                            | 204       | [funds](funds.md)                                   |
 
 `GET /health` returns `{ "status": "ok", "database": "up" }`, or `503` with `"degraded"`/`"down"`
 when MySQL can't be reached.

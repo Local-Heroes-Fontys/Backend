@@ -1,12 +1,15 @@
 import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
+import type { ApprovalStatus } from '../generated/prisma/enums';
 import type { ActivityData } from '../types/activities.types';
 
-// Every query returns the activity together with its sport, club and cost items,
+// Every query returns the activity together with its sport, club, time slots and cost items,
 // so the service can always build the same response.
 export const activityInclude = {
   sport: true,
   club: true,
+  // MySQL sorts an ENUM column in the order of its values, so MONDAY comes first.
+  schedules: { orderBy: [{ dayOfWeek: 'asc' }, { startTime: 'asc' }, { id: 'asc' }] },
   costItems: { orderBy: { id: 'asc' } },
 } satisfies Prisma.ActivityInclude;
 
@@ -16,11 +19,22 @@ interface ActivityFilters {
   sportId?: number;
   clubId?: number;
   age?: number;
+  approvalStatus?: ApprovalStatus;
+  /** True for the public list: only activities of approved clubs. */
+  onlyApprovedClubs?: boolean;
   skip: number;
   take: number;
 }
 
-export async function findActivities({ sportId, clubId, age, skip, take }: ActivityFilters) {
+export async function findActivities({
+  sportId,
+  clubId,
+  age,
+  approvalStatus,
+  onlyApprovedClubs,
+  skip,
+  take,
+}: ActivityFilters) {
   // Prisma ignores `undefined` values, so a filter that was not given is simply skipped.
   // The age filter keeps activities where minAge <= age <= maxAge.
   const where: Prisma.ActivityWhereInput = {
@@ -28,6 +42,8 @@ export async function findActivities({ sportId, clubId, age, skip, take }: Activ
     clubId,
     minAge: { lte: age },
     maxAge: { gte: age },
+    approvalStatus,
+    club: onlyApprovedClubs ? { approvalStatus: 'APPROVED' } : undefined,
   };
 
   // $transaction with an array runs both queries on the same snapshot, so `total` matches the page.
@@ -53,11 +69,11 @@ export async function activityExists(id: number): Promise<boolean> {
   return (await prisma.activity.findUnique({ where: { id }, select: { id: true } })) !== null;
 }
 
-// A "nested write" (`costItems: { create: ... }`) saves the activity and all its cost items in
-// one database transaction: either everything is saved, or nothing is.
-export function createActivity(clubId: number, { costItems, ...fields }: ActivityData) {
+// A "nested write" (`costItems: { create: ... }`) saves the activity with all its time slots and
+// cost items in one database transaction: either everything is saved, or nothing is.
+export function createActivity(clubId: number, { schedules, costItems, ...fields }: ActivityData) {
   return prisma.activity.create({
-    data: { ...fields, clubId, costItems: { create: costItems } },
+    data: { ...fields, clubId, schedules: { create: schedules }, costItems: { create: costItems } },
     include: activityInclude,
   });
 }
@@ -66,17 +82,26 @@ export function createActivity(clubId: number, { costItems, ...fields }: Activit
 // ownership check and the write are therefore one database operation, so nothing can change in
 // between. They return null/false when no row matched; the service then decides between 404 and 403.
 
-// PUT replaces the cost items: delete all existing ones, then create the submitted ones.
+// PUT replaces the time slots and cost items: delete all existing ones, then create the submitted
+// ones.
 // This is also one transaction, so a failure never leaves the activity half-updated.
+// The changed activity has not been reviewed yet, so it goes back to PENDING.
 export async function updateOwnActivity(
   id: number,
   clubId: number,
-  { costItems, ...fields }: ActivityData,
+  { schedules, costItems, ...fields }: ActivityData,
 ): Promise<ActivityWithRelations | null> {
   try {
     return await prisma.activity.update({
       where: { id, clubId },
-      data: { ...fields, costItems: { deleteMany: {}, create: costItems } },
+      data: {
+        ...fields,
+        approvalStatus: 'PENDING',
+        reviewedById: null,
+        reviewedAt: null,
+        schedules: { deleteMany: {}, create: schedules },
+        costItems: { deleteMany: {}, create: costItems },
+      },
       include: activityInclude,
     });
   } catch (err) {
@@ -85,10 +110,28 @@ export async function updateOwnActivity(
   }
 }
 
-// The cost items are removed by the database itself (ON DELETE CASCADE in the schema).
+// The time slots, cost items, saved entries and interests are removed by the database itself (ON DELETE CASCADE in the schema).
 export async function deleteOwnActivity(id: number, clubId: number): Promise<boolean> {
   const { count } = await prisma.activity.deleteMany({ where: { id, clubId } });
   return count === 1;
+}
+
+/** Records an administrator's decision. Returns null when the activity doesn't exist. */
+export async function reviewActivity(
+  id: number,
+  approvalStatus: Exclude<ApprovalStatus, 'PENDING'>,
+  administratorId: number,
+): Promise<ActivityWithRelations | null> {
+  try {
+    return await prisma.activity.update({
+      where: { id },
+      data: { approvalStatus, reviewedById: administratorId, reviewedAt: new Date() },
+      include: activityInclude,
+    });
+  } catch (err) {
+    if (isRecordNotFound(err)) return null;
+    throw err;
+  }
 }
 
 // P2025 is Prisma's error code for "the record to update was not found".

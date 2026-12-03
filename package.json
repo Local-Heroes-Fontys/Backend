@@ -24,6 +24,7 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "token:dev": "tsx scripts/create-dev-token.ts",
+    "admin:create": "tsx scripts/create-admin.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

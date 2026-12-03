@@ -79,46 +79,60 @@ and in every `/parents/:parentId/...` route check that the logged-in parent is `
 
 ```text
 Sport 1 ──── * Activity * ──── 1 SportsClub 1 ──── * ClubRepresentative
-                  │ 1  │ 1
-                  │    * CostItem
-                  * SavedActivity * ──── 1 Child * ──── 1 Parent
+                 │ 1
+                 ├──── * ActivitySchedule   (1 or more)
+                 ├──── * CostItem
+                 ├──── * SavedActivity * ──── 1 Child * ──── 1 Parent
+                 └──── * Interest             (* ──── 1 Parent, * ──── 0..1 Child)
+
+Administrator 0..1 ──── * SportsClub, * Activity   (reviewedBy)
+Fund                                                (stands alone)
 ```
+
+The source of truth is the ERD agreed with the stakeholder (December 2026). Where the schema
+differs from it on purpose, the reason is in the table below or in the feature doc.
 
 | Table                  | Key points                                                                                  |
 | ---------------------- | ------------------------------------------------------------------------------------------- |
 | `sports`               | Fixed list from the seed, Dutch names, unique name                                          |
-| `sports_clubs`         | `approvalStatus` PENDING/APPROVED/REJECTED (not enforced yet); optional contact fields      |
+| `sports_clubs`         | `approvalStatus` PENDING/APPROVED/REJECTED, `reviewedBy`; optional contact fields           |
 | `club_representatives` | Unique email, scrypt `passwordHash`; deleting a club with representatives is refused        |
-| `activities`           | One weekly slot (`weekday`, `"HH:mm"` times); CHECK constraints; sport/club `Restrict`      |
-| `cost_items`           | `DECIMAL(8,2)` amount + type + frequency; cascade with the activity                         |
+| `administrators`       | Unique email, scrypt `passwordHash`; created by script, no sign-up                          |
+| `activities`           | `locationType`, approval status, `reviewedBy`; CHECK constraints; sport/club `Restrict`     |
+| `activity_schedules`   | 1+ weekly slots (`dayOfWeek`, `"HH:mm"` times, not `TIME`); cascade with the activity       |
+| `cost_items`           | `DECIMAL(8,2)` amount, free-text type, ONE_TIME/MONTHLY/YEARLY; cascade with the activity   |
 | `parents`              | Unique email, scrypt `passwordHash`                                                         |
 | `children`             | `birthYear` (`YEAR`), optional `name`; cascade with the parent                              |
 | `saved_activities`     | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity |
+| `interests`            | Parent + activity + optional child, `status`; unique per trio; cascade with all three       |
+| `funds`                | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed     |
 
 Delete rules, chosen on purpose:
 
-- **Cascade** where the row has no meaning without its owner: cost items, children, saved activities.
+- **Cascade** where the row has no meaning without its owner: time slots, cost items, children,
+  saved activities, interests.
 - **Restrict** where a delete would destroy other people's data by accident: a sport or club that
   still has activities, a club that still has representatives.
 
 The schema is `database/schema.prisma`; Prisma generates the SQL in `database/migrations/`. CHECK
-constraints (non-blank text, age range, time format, `startTime < endTime`, `amount >= 0`) are
-hand-written in migrations because Prisma's schema language can't describe them.
+constraints (non-blank text, age range, time format, `startTime < endTime`, `amount >= 0`, fund
+links start with `http(s)://`) are hand-written in migrations because Prisma's schema language can't describe them.
 
 ## Design decisions
 
-| Decision                                          | Why                                                                                             |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Express + Prisma + MySQL, plain layered structure | Easy for a student team to learn; one pattern for every feature                                 |
-| Zod for input **and** env vars                    | One validation library; the app stops at startup with a clear message when `.env` is wrong      |
-| DTOs mapped by hand in services                   | The API shape stays stable when the schema changes; secrets (hashes) can never leak by accident |
-| Money as `DECIMAL` / JSON string                  | Floats can't store most decimals exactly                                                        |
-| Times as `"HH:mm"` text                           | Sorts correctly as text, no timezone conversions                                                |
-| Child: birth year only, optional name             | Store as little as possible about children (privacy)                                            |
-| Club looked up from DB on every request           | A changed membership takes effect immediately and can't be faked in the token                   |
-| scrypt from Node's `crypto`                       | No extra dependency; settings stored in each hash so they can be raised later                   |
-| Real test database instead of mocks for API tests | What we need to prove (constraints, cascades, filters, races) happens in MySQL                  |
-| `PUT` to save an activity for a child             | Saving is idempotent: twice gives one row (201 first time, 200 after)                           |
+| Decision                                           | Why                                                                                             |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Express + Prisma + MySQL, plain layered structure  | Easy for a student team to learn; one pattern for every feature                                 |
+| Zod for input **and** env vars                     | One validation library; the app stops at startup with a clear message when `.env` is wrong      |
+| DTOs mapped by hand in services                    | The API shape stays stable when the schema changes; secrets (hashes) can never leak by accident |
+| Money as `DECIMAL` / JSON string                   | Floats can't store most decimals exactly                                                        |
+| Times as `"HH:mm"` text (ERD says `TIME`)          | Sorts correctly as text, no timezone conversions; Prisma maps `TIME` to a 1970 `Date`           |
+| Someone else's interest is a `404`, also for clubs | An interest is private family data, like a child: don't reveal that it exists                   |
+| Child: birth year only, optional name              | Store as little as possible about children (privacy)                                            |
+| Club looked up from DB on every request            | A changed membership takes effect immediately and can't be faked in the token                   |
+| scrypt from Node's `crypto`                        | No extra dependency; settings stored in each hash so they can be raised later                   |
+| Real test database instead of mocks for API tests  | What we need to prove (constraints, cascades, filters, races) happens in MySQL                  |
+| `PUT` to save an activity for a child              | Saving is idempotent: twice gives one row (201 first time, 200 after)                           |
 
 When you change a decision, update this table and say why.
 

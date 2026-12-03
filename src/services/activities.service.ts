@@ -3,33 +3,63 @@ import * as activitiesRepository from '../repositories/activities.repository';
 import type { ActivityWithRelations } from '../repositories/activities.repository';
 import * as sportsRepository from '../repositories/sports.repository';
 import type { ActivityResponse } from '../types/activities.types';
-import type { AuthenticatedRepresentative } from '../types/auth.types';
+import type { AuthenticatedAdministrator, AuthenticatedRepresentative } from '../types/auth.types';
 import type { PaginatedResponse } from '../types/common.types';
 import type { ActivityInput, ListActivitiesQuery } from '../validators/activities.validator';
+import type { AdminListActivitiesQuery, ReviewInput } from '../validators/admin.validator';
 
 // NOTE: the list returns the full activity (description, club contact, all cost items) for every
 // item. That keeps this example simple. Later, when the frontend knows what its cards show, add a
 // smaller summary response for the list and keep the full response for GET /activities/:id.
-export async function listActivities(
+// Parents only see an activity when both the activity AND its club are APPROVED.
+
+/** The public list: only approved activities of approved clubs. */
+export function listActivities(
   query: ListActivitiesQuery,
 ): Promise<PaginatedResponse<ActivityResponse>> {
-  const { page, pageSize, sportId, clubId, age } = query;
-  const { activities, total } = await activitiesRepository.findActivities({
-    sportId,
-    clubId,
-    age,
-    skip: (page - 1) * pageSize,
-    take: pageSize,
-  });
-
-  return {
-    data: activities.map(toActivityResponse),
-    pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
-  };
+  return findActivitiesPage({ ...query, approvalStatus: 'APPROVED' }, true);
 }
 
+/** The public details. Anything parents may not see yet is a 404, as if it doesn't exist. */
 export async function getActivity(id: number): Promise<ActivityResponse> {
   const activity = await activitiesRepository.findActivityById(id);
+  if (!activity || !isVisibleToParents(activity)) {
+    throw new AppError(404, 'Activity not found');
+  }
+  return toActivityResponse(activity);
+}
+
+/** True when parents may see the activity: it AND its club are approved. */
+export function isVisibleToParents(activity: ActivityWithRelations): boolean {
+  return activity.approvalStatus === 'APPROVED' && activity.club.approvalStatus === 'APPROVED';
+}
+
+/** For administrators: activities with any status, or only the given one (e.g. PENDING). */
+export function listActivitiesForAdmin(
+  query: AdminListActivitiesQuery,
+): Promise<PaginatedResponse<ActivityResponse>> {
+  return findActivitiesPage(query, false);
+}
+
+/** For administrators: any activity, whatever its status or its club's status. */
+export async function getActivityForAdmin(id: number): Promise<ActivityResponse> {
+  const activity = await activitiesRepository.findActivityById(id);
+  if (!activity) {
+    throw new AppError(404, 'Activity not found');
+  }
+  return toActivityResponse(activity);
+}
+
+/**
+ * Approves or rejects an activity. An approved activity of a club that is not approved stays
+ * hidden until the club is approved too.
+ */
+export async function reviewActivity(
+  id: number,
+  { approvalStatus }: ReviewInput,
+  administrator: AuthenticatedAdministrator,
+): Promise<ActivityResponse> {
+  const activity = await activitiesRepository.reviewActivity(id, approvalStatus, administrator.id);
   if (!activity) {
     throw new AppError(404, 'Activity not found');
   }
@@ -46,6 +76,7 @@ export async function createActivity(
   return toActivityResponse(activity);
 }
 
+/** Replaces the activity. It goes back to PENDING: an administrator has to review the changes. */
 export async function updateActivity(
   id: number,
   input: ActivityInput,
@@ -67,6 +98,25 @@ export async function deleteActivity(
   if (!deleted) {
     throw await notFoundOrForbidden(id);
   }
+}
+
+async function findActivitiesPage(
+  { page, pageSize, sportId, clubId, age, approvalStatus }: AdminListActivitiesQuery,
+  onlyApprovedClubs: boolean,
+): Promise<PaginatedResponse<ActivityResponse>> {
+  const { activities, total } = await activitiesRepository.findActivities({
+    sportId,
+    clubId,
+    age,
+    approvalStatus,
+    onlyApprovedClubs,
+    skip: (page - 1) * pageSize,
+    take: pageSize,
+  });
+  return {
+    data: activities.map(toActivityResponse),
+    pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
+  };
 }
 
 /**
@@ -106,11 +156,14 @@ export function toActivityResponse(activity: ActivityWithRelations): ActivityRes
     },
     minAge: activity.minAge,
     maxAge: activity.maxAge,
-    setting: activity.setting,
-    weekday: activity.weekday,
-    startTime: activity.startTime,
-    endTime: activity.endTime,
+    locationType: activity.locationType,
     location: activity.location,
+    schedules: activity.schedules.map((slot) => ({
+      id: slot.id,
+      dayOfWeek: slot.dayOfWeek,
+      startTime: slot.startTime,
+      endTime: slot.endTime,
+    })),
     costItems: activity.costItems.map((item) => ({
       id: item.id,
       type: item.type,
@@ -118,6 +171,7 @@ export function toActivityResponse(activity: ActivityWithRelations): ActivityRes
       amount: item.amount.toFixed(2),
       frequency: item.frequency,
     })),
+    approvalStatus: activity.approvalStatus,
     createdAt: activity.createdAt.toISOString(),
     updatedAt: activity.updatedAt.toISOString(),
   };
