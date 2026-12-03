@@ -183,6 +183,8 @@ See `docs/contributing.md` for the review checklist.
   data in tests and seeds; secrets only in `.env`, never in the repo.
 - Keep `docs/` in step with the code: a new or changed endpoint updates its feature doc,
   `docs/api-overview.md`, and the Postman collection; a merged feature updates **Status** above.
+- A changed response or request shape also needs the Frontend (`../Frontend`) updated: its types
+  mirror these DTOs. See `../Frontend/docs/adding-a-feature.md#when-a-backend-endpoint-changes`.
 
 ## Docs index
 
