@@ -5,6 +5,7 @@ import * as clubRepresentativesRepository from '../repositories/clubRepresentati
 import * as authService from '../services/auth.service';
 import type { AuthenticatedRepresentative } from '../types/auth.types';
 import { readBearerToken } from './readBearerToken';
+import { ACCOUNT_BLOCKED } from '../services/auth.service';
 
 /**
  * Put this before any route that only club representatives may use. It expects the header
@@ -21,6 +22,10 @@ export async function requireClubRepresentative(req: Request, _res: unknown, nex
   );
   if (!representative) {
     throw new AppError(401, 'Invalid or expired token');
+  }
+  // Checked on every request, so blocking the club takes effect at once, also for earlier tokens.
+  if (representative.club.blockedAt) {
+    throw new AppError(403, ACCOUNT_BLOCKED);
   }
   // An account made by an administrator starts with a temporary password that the administrator
   // knows. Nothing else is allowed until the representative chose their own (PUT /api/auth/password).

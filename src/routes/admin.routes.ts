@@ -21,6 +21,12 @@ adminRoutes.get('/activities', adminController.listActivities);
 adminRoutes.get('/activities/:id', adminController.getActivity);
 adminRoutes.put('/activities/:id/approval-status', adminController.reviewActivity);
 
+// Blocking takes a whole club or a parent's account offline. It is separate from approving and can
+// be undone; nothing is deleted.
+adminRoutes.put('/clubs/:id/blocked', adminController.setClubBlocked);
+adminRoutes.get('/parents', adminController.listParents);
+adminRoutes.put('/parents/:id/blocked', adminController.setParentBlocked);
+
 // Financial help. Reading is public under /api/funds; only administrators manage the list.
 adminRoutes.post('/funds', adminController.createFund);
 adminRoutes.put('/funds/:id', adminController.updateFund);

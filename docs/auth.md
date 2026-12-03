@@ -23,7 +23,7 @@ Browsing sports, clubs, activities and funds needs no account.
 | PUT    | `/api/auth/password`                   | any logged-in | 204     |
 
 Other status codes: `400` invalid input or wrong current password, `401` wrong email or password,
-or no/invalid token, `409` email already has a parent account.
+or no/invalid token, `403` account blocked, `409` email already has a parent account.
 
 ### Sign-up and login
 
@@ -51,6 +51,10 @@ Send the token on every request as `Authorization: Bearer <token>`. It is valid 
 - A wrong password and an unknown email give the **same** `401 Invalid email or password`, and take
   about as long (an unknown email is still checked against a dummy hash), so the login can't be used
   to find out who has an account.
+- A **blocked** account (a parent, or a representative of a blocked club) gets
+  `403 This account is blocked...`, but only after the right password, so a stranger still learns
+  nothing. Tokens issued before the block stop working at once. See
+  [admin.md](admin.md#blocking).
 - Each role has its own login URL. A representative's email and password don't work on the parent
   or administrator login, even if the same email exists in two tables.
 
@@ -79,7 +83,7 @@ The new password follows `passwordSchema` and must differ from the current one. 
 
 The token says only the role and the account id. Everything else is read from the database on
 every request (`requireParent`, `requireClubRepresentative`, `requireAdministrator`,
-`requireAccount` in `src/middleware/`), so a deleted account's token stops working immediately and
+`requireAccount` in `src/middleware/`), so a deleted or blocked account's token stops working immediately and
 a representative's club can't be faked.
 
 | Area                                        | Who                                                                |

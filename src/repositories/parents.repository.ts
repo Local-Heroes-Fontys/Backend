@@ -30,3 +30,37 @@ function isDuplicateEmail(err: unknown) {
 export async function updatePasswordHash(id: number, passwordHash: string): Promise<void> {
   await prisma.parent.update({ where: { id }, data: { passwordHash } });
 }
+
+interface ParentFilters {
+  /** Part of the email address, e.g. "@example.com". */
+  email?: string;
+  blocked?: boolean;
+  skip: number;
+  take: number;
+}
+
+/** For administrators. Prisma skips filters that are `undefined`. */
+export async function findParents({ email, blocked, skip, take }: ParentFilters) {
+  const where: Prisma.ParentWhereInput = {
+    email: email ? { contains: email } : undefined,
+    blockedAt: blocked === undefined ? undefined : blocked ? { not: null } : null,
+  };
+  const [parents, total] = await prisma.$transaction([
+    prisma.parent.findMany({ where, orderBy: { id: 'asc' }, skip, take }),
+    prisma.parent.count({ where }),
+  ]);
+  return { parents, total };
+}
+
+/**
+ * Blocks or unblocks a parent. Blocking an already blocked parent keeps the first `blockedAt`.
+ * Returns null when the parent doesn't exist.
+ */
+export async function setParentBlocked(id: number, blocked: boolean) {
+  // Only rows that change are written, so a second "block" doesn't move the date.
+  await prisma.parent.updateMany({
+    where: { id, blockedAt: blocked ? null : { not: null } },
+    data: { blockedAt: blocked ? new Date() : null },
+  });
+  return prisma.parent.findUnique({ where: { id } });
+}

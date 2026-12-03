@@ -33,9 +33,16 @@ export async function getActivity(id: number): Promise<ActivityResponse> {
   return toActivityResponse(activity);
 }
 
-/** True when parents may see the activity: it AND its club are approved. */
+/**
+ * True when parents may see the activity: it AND its club are approved, and the club is not
+ * blocked. Keep in step with `visibleToParentsWhere` in activities.repository.ts.
+ */
 export function isVisibleToParents(activity: ActivityWithRelations): boolean {
-  return activity.approvalStatus === 'APPROVED' && activity.club.approvalStatus === 'APPROVED';
+  return (
+    activity.approvalStatus === 'APPROVED' &&
+    activity.club.approvalStatus === 'APPROVED' &&
+    activity.club.blockedAt === null
+  );
 }
 
 /**

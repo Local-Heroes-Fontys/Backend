@@ -23,8 +23,23 @@ export const reviewBodySchema = z.object({
   approvalStatus: z.enum(['APPROVED', 'REJECTED']),
 });
 
+/** Body for PUT /api/admin/clubs/:id/blocked and /api/admin/parents/:id/blocked. */
+export const blockBodySchema = z.object({
+  blocked: z.boolean(),
+});
+
+// Query strings are text, so "true"/"false" are turned into booleans here.
+const booleanQuery = z.enum(['true', 'false']).transform((value) => value === 'true');
+
+/** `?email=` finds accounts whose email contains the text; `?blocked=true` lists blocked ones. */
+export const adminListParentsQuerySchema = paginationQuerySchema.extend({
+  email: z.string().trim().toLowerCase().min(1).max(254).optional(),
+  blocked: booleanQuery.optional(),
+});
+
 export const adminIdParamsSchema = idParamsSchema;
 
 export type AdminListClubsQuery = z.infer<typeof adminListClubsQuerySchema>;
 export type AdminListActivitiesQuery = z.infer<typeof adminListActivitiesQuerySchema>;
 export type ReviewInput = z.infer<typeof reviewBodySchema>;
+export type AdminListParentsQuery = z.infer<typeof adminListParentsQuerySchema>;

@@ -94,7 +94,13 @@ export async function findClubInterests({
   skip,
   take,
 }: ClubInterestFilters) {
-  const where: Prisma.InterestWhereInput = { status, activityId, activity: { clubId } };
+  // A blocked parent's interests are hidden from the club until the parent is unblocked.
+  const where: Prisma.InterestWhereInput = {
+    status,
+    activityId,
+    activity: { clubId },
+    parent: { blockedAt: null },
+  };
 
   // $transaction with an array runs both queries on the same snapshot, so `total` matches the page.
   const [interests, total] = await prisma.$transaction([
@@ -120,7 +126,7 @@ export async function updateClubInterestStatus(
   status: InterestStatus,
 ): Promise<ClubInterestRecord | null> {
   const { count } = await prisma.interest.updateMany({
-    where: { id, activity: { clubId } },
+    where: { id, activity: { clubId }, parent: { blockedAt: null } },
     data: { status },
   });
   if (count === 0) return null;

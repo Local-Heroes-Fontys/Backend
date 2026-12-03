@@ -98,13 +98,13 @@ differs from it on purpose, the reason is in the table below or in the feature d
 | Table                  | Key points                                                                                  |
 | ---------------------- | ------------------------------------------------------------------------------------------- |
 | `sports`               | Fixed list from the seed, Dutch names, unique name                                          |
-| `sports_clubs`         | `approvalStatus` PENDING/APPROVED/REJECTED, `reviewedBy`; optional contact fields           |
+| `sports_clubs`         | `approvalStatus` (created APPROVED), `reviewedBy`, `blockedAt`; optional contact fields     |
 | `club_representatives` | Unique email, scrypt `passwordHash`, `mustChangePassword`; created by an administrator      |
 | `administrators`       | Unique email, scrypt `passwordHash`; created by script, no sign-up                          |
 | `activities`           | `locationType`, approval status, `reviewedBy`; CHECK constraints; sport/club `Restrict`     |
 | `activity_schedules`   | 1+ weekly slots (`dayOfWeek`, `"HH:mm"` times, not `TIME`); cascade with the activity       |
 | `cost_items`           | `DECIMAL(8,2)` amount, free-text type, ONE_TIME/MONTHLY/YEARLY; cascade with the activity   |
-| `parents`              | Unique email, scrypt `passwordHash`                                                         |
+| `parents`              | Unique email, scrypt `passwordHash`, `blockedAt`                                            |
 | `children`             | `birthYear` (`YEAR`), optional `name`; cascade with the parent                              |
 | `saved_activities`     | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity |
 | `interests`            | Parent + activity + optional child, `status`; unique per trio; cascade with all three       |
@@ -123,19 +123,21 @@ links start with `http(s)://`) are hand-written in migrations because Prisma's s
 
 ## Design decisions
 
-| Decision                                           | Why                                                                                             |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| Express + Prisma + MySQL, plain layered structure  | Easy for a student team to learn; one pattern for every feature                                 |
-| Zod for input **and** env vars                     | One validation library; the app stops at startup with a clear message when `.env` is wrong      |
-| DTOs mapped by hand in services                    | The API shape stays stable when the schema changes; secrets (hashes) can never leak by accident |
-| Money as `DECIMAL` / JSON string                   | Floats can't store most decimals exactly                                                        |
-| Times as `"HH:mm"` text (ERD says `TIME`)          | Sorts correctly as text, no timezone conversions; Prisma maps `TIME` to a 1970 `Date`           |
-| Someone else's interest is a `404`, also for clubs | An interest is private family data, like a child: don't reveal that it exists                   |
-| Child: birth year only, optional name              | Store as little as possible about children (privacy)                                            |
-| Club looked up from DB on every request            | A changed membership takes effect immediately and can't be faked in the token                   |
-| scrypt from Node's `crypto`                        | No extra dependency; settings stored in each hash so they can be raised later                   |
-| Real test database instead of mocks for API tests  | What we need to prove (constraints, cascades, filters, races) happens in MySQL                  |
-| `PUT` to save an activity for a child              | Saving is idempotent: twice gives one row (201 first time, 200 after)                           |
+| Decision                                             | Why                                                                                               |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Express + Prisma + MySQL, plain layered structure    | Easy for a student team to learn; one pattern for every feature                                   |
+| Zod for input **and** env vars                       | One validation library; the app stops at startup with a clear message when `.env` is wrong        |
+| DTOs mapped by hand in services                      | The API shape stays stable when the schema changes; secrets (hashes) can never leak by accident   |
+| Money as `DECIMAL` / JSON string                     | Floats can't store most decimals exactly                                                          |
+| Times as `"HH:mm"` text (ERD says `TIME`)            | Sorts correctly as text, no timezone conversions; Prisma maps `TIME` to a 1970 `Date`             |
+| Someone else's interest is a `404`, also for clubs   | An interest is private family data, like a child: don't reveal that it exists                     |
+| Child: birth year only, optional name                | Store as little as possible about children (privacy)                                              |
+| Club looked up from DB on every request              | A changed membership takes effect immediately and can't be faked in the token                     |
+| scrypt from Node's `crypto`                          | No extra dependency; settings stored in each hash so they can be raised later                     |
+| Real test database instead of mocks for API tests    | What we need to prove (constraints, cascades, filters, races) happens in MySQL                    |
+| `PUT` to save an activity for a child                | Saving is idempotent: twice gives one row (201 first time, 200 after)                             |
+| Only activities are reviewed, not club details       | Stakeholder decision (Dec 2026): a club keeps its own details up to date without waiting          |
+| Blocking is a `blockedAt` date, separate from review | Unblocking restores everything (nothing deleted); a whole club is blocked, not one representative |
 
 When you change a decision, update this table and say why.
 

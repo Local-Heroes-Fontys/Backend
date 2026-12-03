@@ -49,9 +49,12 @@ temporary password gets `403` everywhere except `/auth/me` and `/auth/password`.
 | POST   | `/admin/clubs`                                                      | administrator               | 201       | [clubs](clubs.md)                                   |
 | POST   | `/admin/clubs/:id/representatives`                                  | administrator               | 201       | [clubs](clubs.md)                                   |
 | PUT    | `/admin/clubs/:id/approval-status`                                  | administrator               | 200       | [admin](admin.md)                                   |
+| PUT    | `/admin/clubs/:id/blocked`                                          | administrator               | 200       | [admin](admin.md)                                   |
 | GET    | `/admin/activities?approvalStatus&sportId&clubId&age&page&pageSize` | administrator               | 200       | [admin](admin.md)                                   |
 | GET    | `/admin/activities/:id`                                             | administrator               | 200       | [admin](admin.md)                                   |
 | PUT    | `/admin/activities/:id/approval-status`                             | administrator               | 200       | [admin](admin.md)                                   |
+| GET    | `/admin/parents?email&blocked&page&pageSize`                        | administrator               | 200       | [admin](admin.md)                                   |
+| PUT    | `/admin/parents/:id/blocked`                                        | administrator               | 200       | [admin](admin.md)                                   |
 | POST   | `/admin/funds`                                                      | administrator               | 201       | [funds](funds.md)                                   |
 | PUT    | `/admin/funds/:id`                                                  | administrator               | 200       | [funds](funds.md)                                   |
 | DELETE | `/admin/funds/:id`                                                  | administrator               | 204       | [funds](funds.md)                                   |

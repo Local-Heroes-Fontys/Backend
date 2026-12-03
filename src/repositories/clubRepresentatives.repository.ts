@@ -4,12 +4,17 @@ import type { NewRepresentativeData } from '../types/clubs.types';
 
 // These records contain the password hash, so they must never be sent to the client as-is.
 
+// With the club's blockedAt, because a blocked club's representatives can't log in.
+const withClubBlocked = {
+  club: { select: { blockedAt: true } },
+} satisfies Prisma.ClubRepresentativeInclude;
+
 export function findRepresentativeById(id: number) {
-  return prisma.clubRepresentative.findUnique({ where: { id } });
+  return prisma.clubRepresentative.findUnique({ where: { id }, include: withClubBlocked });
 }
 
 export function findRepresentativeByEmail(email: string) {
-  return prisma.clubRepresentative.findUnique({ where: { email } });
+  return prisma.clubRepresentative.findUnique({ where: { email }, include: withClubBlocked });
 }
 
 /**

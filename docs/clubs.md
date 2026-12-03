@@ -12,10 +12,10 @@ SportsClub 1 ──── * ClubRepresentative
      * Activity
 ```
 
-| Table                  | Notes                                                                                     |
-| ---------------------- | ----------------------------------------------------------------------------------------- |
-| `sports_clubs`         | Club details and contact person. `approvalStatus` is `PENDING`, `APPROVED` or `REJECTED`. |
-| `club_representatives` | `email` is unique. `passwordHash` is a scrypt hash. `mustChangePassword` (see below).     |
+| Table                  | Notes                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `sports_clubs`         | Club details and contact person. `approvalStatus` (kept, see below), `blockedAt`.     |
+| `club_representatives` | `email` is unique. `passwordHash` is a scrypt hash. `mustChangePassword` (see below). |
 
 **What is optional.** Only `name` and `address` are required. `description`, `contactName`,
 `contactPhone` and `contactEmail` may be `null`: a club may choose not to share them in the app, and
@@ -39,12 +39,12 @@ without breaking existing accounts.
 
 | Method | URL                                    | Who                                                  | Success |
 | ------ | -------------------------------------- | ---------------------------------------------------- | ------- |
-| GET    | `/api/clubs`                           | everyone; only `APPROVED` clubs (`page`, `pageSize`) | 200     |
-| GET    | `/api/clubs/:id`                       | everyone; a club that is not `APPROVED` is a `404`   | 200     |
+| GET    | `/api/clubs`                           | everyone; approved, not blocked (`page`, `pageSize`) | 200     |
+| GET    | `/api/clubs/:id`                       | everyone; a hidden or blocked club is a `404`        | 200     |
 | POST   | `/api/admin/clubs`                     | administrator (creates club + representative)        | 201     |
 | POST   | `/api/admin/clubs/:id/representatives` | administrator (adds a representative)                | 201     |
 | GET    | `/api/me/club`                         | representative: their own club, any status           | 200     |
-| PUT    | `/api/me/club`                         | representative: their own club (goes to `PENDING`)   | 200     |
+| PUT    | `/api/me/club`                         | representative: their own club, no review needed     | 200     |
 | GET    | `/api/me/club/activities`              | representative: all own activities, any status       | 200     |
 
 Administrators also see and review clubs of every status under `/api/admin`, see
@@ -52,7 +52,13 @@ Administrators also see and review clubs of every status under `/api/admin`, see
 [interests.md](interests.md).
 
 Other status codes: `400` invalid input, `401` no or invalid token, `403` temporary password not
-changed yet, `404` club not found, `409` representative email already in use.
+changed yet or club blocked, `404` club not found, `409` representative email already in use.
+
+**Approval status and blocking.** A club is created `APPROVED` and stays that way: club details
+are not reviewed. The `approvalStatus` column and the admin endpoint for it are kept (an
+administrator could still reject a club), but nothing in the normal flow changes it. To take a
+club offline, an administrator **blocks** it (`blockedAt`, shown as `"blocked": true|false` in the
+club's JSON); see [admin.md](admin.md#blocking).
 
 ### POST /api/admin/clubs
 
@@ -99,9 +105,8 @@ more representative (also with a temporary password) to an existing club.
 
 Send all club fields (the `club` object above). The club is the representative's own, taken from
 the token. The fields replace the current details, so an optional field you leave out is cleared
-(`null`). The approval status cannot be set this way: the changed details have not been reviewed,
-so the club goes back to `PENDING` (and is hidden, with its activities) until an administrator
-approves it again.
+(`null`). The change is visible at once: only activities are reviewed, not club details. The
+approval status and the blocked state cannot be set this way.
 
 ### GET /api/me/club/activities
 

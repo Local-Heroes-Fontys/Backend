@@ -4,10 +4,13 @@ import { getAdministrator } from '../middleware/requireAdministrator';
 import * as activitiesService from '../services/activities.service';
 import * as clubsService from '../services/clubs.service';
 import * as fundsService from '../services/funds.service';
+import * as parentsService from '../services/parents.service';
 import {
   adminIdParamsSchema,
   adminListActivitiesQuerySchema,
   adminListClubsQuerySchema,
+  adminListParentsQuerySchema,
+  blockBodySchema,
   reviewBodySchema,
 } from '../validators/admin.validator';
 import { createClubBodySchema, newRepresentativeBodySchema } from '../validators/clubs.validator';
@@ -73,4 +76,23 @@ export async function deleteFund(req: Request, res: Response) {
   const { id } = fundIdParamsSchema.parse(req.params);
   await fundsService.deleteFund(id);
   res.status(204).end();
+}
+
+// Blocking is separate from approving: it takes a whole club or a parent's account offline.
+
+export async function setClubBlocked(req: Request, res: Response) {
+  const { id } = adminIdParamsSchema.parse(req.params);
+  const { blocked } = blockBodySchema.parse(req.body);
+  res.json(await clubsService.setClubBlocked(id, blocked));
+}
+
+export async function listParents(req: Request, res: Response) {
+  const query = adminListParentsQuerySchema.parse(req.query);
+  res.json(await parentsService.listParentsForAdmin(query));
+}
+
+export async function setParentBlocked(req: Request, res: Response) {
+  const { id } = adminIdParamsSchema.parse(req.params);
+  const { blocked } = blockBodySchema.parse(req.body);
+  res.json(await parentsService.setParentBlocked(id, blocked));
 }

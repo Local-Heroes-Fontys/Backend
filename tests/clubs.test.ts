@@ -13,7 +13,7 @@ import { as } from './helpers/api';
 // - administrators can add more representatives to a club
 // - the public sees only APPROVED clubs
 // - a representative reads and changes only their own club (/api/me/club, the club comes from the
-//   token), sees all its activities, and must first replace a temporary password
+//   token; no review needed), sees all its activities, and must first replace a temporary password
 //
 // Uses the real test database (local_heroes_test), like tests/activities.test.ts.
 
@@ -100,7 +100,7 @@ describe('POST /api/admin/clubs', () => {
 
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
-      club: { id: expect.any(Number), ...clubBody(), approvalStatus: 'APPROVED' },
+      club: { id: expect.any(Number), ...clubBody(), approvalStatus: 'APPROVED', blocked: false },
       representative: {
         id: expect.any(Number),
         name: 'Jan de Vries',
@@ -381,25 +381,27 @@ describe('GET /api/me/club', () => {
 });
 
 describe('PUT /api/me/club', () => {
-  it('replaces the details of the own club, which goes back to PENDING', async () => {
+  it('replaces the details of the own club, visible at once without review', async () => {
     const { club, token } = await createClub();
 
     const res = await as(token)
       .put('/api/me/club')
-      .send(clubBody({ name: 'Nieuwe naam', approvalStatus: 'APPROVED' }));
+      .send(clubBody({ name: 'Nieuwe naam', approvalStatus: 'REJECTED', blocked: true }));
 
     expect(res.status).toBe(200);
+    // The status and blocking in the body are ignored: only an administrator changes them.
     expect(res.body).toEqual({
       id: club.id,
       ...clubBody({ name: 'Nieuwe naam' }),
-      approvalStatus: 'PENDING',
+      approvalStatus: 'APPROVED',
+      blocked: false,
     });
+    // The review stays as it was: club details don't need a new one.
     expect(await prisma.sportsClub.findUniqueOrThrow({ where: { id: club.id } })).toMatchObject({
-      reviewedAt: null,
-      reviewedById: null,
+      reviewedById: administratorId,
+      blockedAt: null,
     });
-    // Hidden from the public until an administrator approves the new details.
-    expect((await request(app).get(`/api/clubs/${club.id}`)).status).toBe(404);
+    expect((await request(app).get(`/api/clubs/${club.id}`)).body.name).toBe('Nieuwe naam');
   });
 
   it('only ever changes the club of the token', async () => {

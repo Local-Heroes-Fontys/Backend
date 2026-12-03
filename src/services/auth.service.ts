@@ -74,6 +74,9 @@ export const verifyAdministratorToken = (token: string) => verifyToken(token, 'a
 // ---------------------------------------------------------------------------
 
 const EMAIL_TAKEN = 'An account with this email already exists';
+/** For a blocked parent, or a representative of a blocked club. Only shown after a valid login. */
+export const ACCOUNT_BLOCKED =
+  'This account is blocked. Contact Local Heroes if you think this is a mistake.';
 // The same message for an unknown email and a wrong password, so the login can't be used to find
 // out which emails have an account.
 const INVALID_LOGIN = 'Invalid email or password';
@@ -102,12 +105,16 @@ export async function login(role: Role, { email, password }: LoginInput): Promis
     account?.passwordHash ?? (await dummyHash()),
   );
   if (!account || !valid) throw new AppError(401, INVALID_LOGIN);
+  // Only after the password is right, so a stranger can't find out that an account is blocked.
+  if (isBlocked(account)) throw new AppError(403, ACCOUNT_BLOCKED);
 
   return loginResponse(role, account.id);
 }
 
 /** The logged-in account, for the frontend to know who is logged in and in which role. */
 export async function getAccount({ role, id }: Authenticated): Promise<AccountResponse> {
+  const stored = await findAccountById(role, id);
+  if (stored && isBlocked(stored)) throw new AppError(403, ACCOUNT_BLOCKED);
   const account = await findAccountResponse(role, id);
   if (!account) throw new AppError(401, 'Invalid or expired token');
   return account;
@@ -124,6 +131,7 @@ export async function changePassword(
 ): Promise<void> {
   const account = await findAccountById(role, id);
   if (!account) throw new AppError(401, 'Invalid or expired token');
+  if (isBlocked(account)) throw new AppError(403, ACCOUNT_BLOCKED);
   if (!(await passwordService.verifyPassword(currentPassword, account.passwordHash))) {
     throw new AppError(400, 'The current password is not correct');
   }
@@ -178,6 +186,14 @@ async function findAccountResponse(role: Role, id: number): Promise<AccountRespo
   }
   const admin = await administratorsRepository.findAdministratorById(id);
   return admin && { role, id: admin.id, name: admin.name, email: admin.email };
+}
+
+// A parent is blocked on their own; a representative when their club is blocked. Administrators
+// can't be blocked through the API.
+function isBlocked(account: object): boolean {
+  if ('blockedAt' in account) return account.blockedAt !== null;
+  if ('club' in account) return (account.club as { blockedAt: Date | null }).blockedAt !== null;
+  return false;
 }
 
 let dummyHashPromise: Promise<string> | undefined;

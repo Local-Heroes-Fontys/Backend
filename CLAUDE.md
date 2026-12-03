@@ -16,8 +16,9 @@ Three kinds of users have accounts (see `docs/auth.md`):
   per child and show interest in activities.
 - **Club representatives** get an account from an administrator and manage their club's details,
   activities and costs, and follow up on interests.
-- **Administrators** create club accounts, approve or reject new and changed clubs and activities
-  (a changed one is hidden until re-approved) and manage the funds.
+- **Administrators** create club accounts, approve or reject new and changed activities (a changed
+  one is hidden until re-approved), block parents or whole clubs when needed and manage the funds.
+  Clubs edit their own details without review.
 
 This repo is the **REST API**. The React + Vite frontend lives in the sibling repo
 `../Frontend` (organisation `Local-Heroes-Fontys` on GitHub). It is a Fontys group project, so
@@ -55,6 +56,10 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
     interests, own club, own club's activities and interests); the owner comes from the token.
     `/api/parents/...`, `POST /api/parents`, `PUT /api/clubs/:id` and `/api/interests` are gone.
   - Parents never see unapproved content: saving or listing a pending activity is hidden too.
+  - Club details are no longer reviewed (`PUT /api/me/club` is online at once); the club approval
+    status is kept but unused.
+  - Administrators block/unblock parents and whole clubs (`PUT /api/admin/{parents,clubs}/:id/blocked`,
+    `GET /api/admin/parents`). See `docs/admin.md#blocking`.
 - **Not built yet (known gaps):**
   - No rate limiting on the login endpoints; no logout/token revocation; no forgotten-password
     flow (needs email).
@@ -167,7 +172,7 @@ See `docs/contributing.md` for the review checklist.
 - `docs/parents-and-children.md` – parent registration, children, saved activities
 - `docs/interests.md` – parents showing interest in an activity, clubs following up
 - `docs/funds.md` – financial help (funds), managed by administrators
-- `docs/admin.md` – administrators, reviewing clubs and activities
+- `docs/admin.md` – administrators, reviewing activities, blocking accounts
 - `docs/auth.md` – accounts, login, temporary passwords, who may do what
 - `docs/testing.md` – test setup, test types, what each feature must test, common problems
 - `docs/contributing.md` – branches, PRs, review checklist, mistakes we have seen in reviews

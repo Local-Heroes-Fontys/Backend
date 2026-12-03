@@ -32,8 +32,10 @@ export interface ClubResponse {
   contactName: string | null;
   contactPhone: string | null;
   contactEmail: string | null;
-  /** New and changed clubs are PENDING until an administrator reviews them. */
+  /** Clubs are created APPROVED by an administrator; only an administrator changes this. */
   approvalStatus: ApprovalStatus;
+  /** True when an administrator blocked the club. The public never sees a blocked club. */
+  blocked: boolean;
 }
 
 export interface RepresentativeResponse {

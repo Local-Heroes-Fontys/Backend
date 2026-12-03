@@ -16,8 +16,9 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 // An administrator creates a club together with its first representative (there is no public
-// sign-up for clubs). Such a club is APPROVED at once. When the club changes its details it goes
-// back to PENDING until an administrator reviews it; only APPROVED clubs are shown publicly.
+// sign-up for clubs). Such a club is APPROVED at once, and the club changes its own details without
+// review. The approval status is kept (it is in the ERD), but only an administrator changes it.
+// To take a club offline an administrator blocks it (blockedAt), which is separate from approval.
 // The description and contact details are optional: a club may choose not to share them in the
 // app. NULL means "not shared"; an empty string is never stored (CHECK constraints in the migration).
 model SportsClub {
@@ -33,6 +34,9 @@ model SportsClub {
   // and when. Both are NULL while the club is PENDING.
   reviewedById   Int?
   reviewedAt     DateTime?
+  // Set when an administrator blocks the club: its representatives can't log in, and the club and
+  // its activities are hidden from the website. NULL = not blocked. Unblocking restores everything.
+  blockedAt      DateTime?
 
   // SetNull: deleting an administrator keeps the club and its status, only "who" is forgotten.
   reviewedBy      Administrator?       @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
@@ -91,13 +95,16 @@ model Administrator {
 // ---------------------------------------------------------------------------
 
 model Parent {
-  id           Int      @id @default(autoincrement())
-  email        String   @unique @db.VarChar(254)
+  id           Int       @id @default(autoincrement())
+  email        String    @unique @db.VarChar(254)
   // Never the plain password: a scrypt hash, see src/services/password.service.ts.
-  passwordHash String   @db.VarChar(255)
-  createdAt    DateTime @default(now())
+  passwordHash String    @db.VarChar(255)
+  createdAt    DateTime  @default(now())
   // The default fills in the parents that existed before this column was added.
-  updatedAt    DateTime @default(now()) @updatedAt
+  updatedAt    DateTime  @default(now()) @updatedAt
+  // Set when an administrator blocks the parent: they can't log in and their interests are hidden
+  // from clubs. NULL = not blocked. Nothing is deleted, so unblocking restores everything.
+  blockedAt    DateTime?
 
   children  Child[]
   interests Interest[]

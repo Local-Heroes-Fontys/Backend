@@ -16,13 +16,13 @@ export const activityInclude = {
 export type ActivityWithRelations = Prisma.ActivityGetPayload<{ include: typeof activityInclude }>;
 
 /**
- * What parents may see: an APPROVED activity of an APPROVED club. A changed activity is PENDING
- * again, so it disappears until an administrator approves the change. Used by every list that
+ * What parents may see: an APPROVED activity of an APPROVED club that is not blocked. A changed
+ * activity is PENDING again, so it disappears until an administrator approves the change. Used by every list that
  * shows activities to parents (saved activities, interests), so unreviewed text never reaches them.
  */
 export const visibleToParentsWhere = {
   approvalStatus: 'APPROVED',
-  club: { approvalStatus: 'APPROVED' },
+  club: { approvalStatus: 'APPROVED', blockedAt: null },
 } satisfies Prisma.ActivityWhereInput;
 
 interface ActivityFilters {

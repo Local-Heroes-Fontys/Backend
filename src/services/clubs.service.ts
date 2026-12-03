@@ -75,13 +75,13 @@ export async function addRepresentative(
 
 /** The public list: only APPROVED clubs. */
 export function listClubs(query: ListClubsQuery): Promise<PaginatedResponse<ClubResponse>> {
-  return findClubsPage({ ...query, approvalStatus: 'APPROVED' });
+  return findClubsPage({ ...query, approvalStatus: 'APPROVED' }, true);
 }
 
-/** The public details. A club that is not approved (yet) is a 404, as if it doesn't exist. */
+/** The public details. A club that is not approved or is blocked is a 404, as if it doesn't exist. */
 export async function getClub(id: number): Promise<ClubResponse> {
   const club = await clubsRepository.findClubById(id);
-  if (!club || club.approvalStatus !== 'APPROVED') {
+  if (!club || club.approvalStatus !== 'APPROVED' || club.blockedAt) {
     throw new AppError(404, 'Club not found');
   }
   return toClubResponse(club);
@@ -91,7 +91,19 @@ export async function getClub(id: number): Promise<ClubResponse> {
 export function listClubsForAdmin(
   query: AdminListClubsQuery,
 ): Promise<PaginatedResponse<ClubResponse>> {
-  return findClubsPage(query);
+  return findClubsPage(query, false);
+}
+
+/**
+ * For administrators: blocks or unblocks a whole club. While blocked, its representatives can't log
+ * in and the club and its activities are hidden from the website. Nothing is deleted.
+ */
+export async function setClubBlocked(id: number, blocked: boolean): Promise<ClubResponse> {
+  const club = await clubsRepository.setClubBlocked(id, blocked);
+  if (!club) {
+    throw new AppError(404, 'Club not found');
+  }
+  return toClubResponse(club);
 }
 
 /** For administrators: any club, whatever its status. */
@@ -127,8 +139,7 @@ export async function getOwnClub(
 
 /**
  * Replaces the details of the representative's own club. The club comes from the token, so another
- * club can't even be addressed. The club goes back to PENDING: an administrator has to review the
- * new details, and until then the club and its activities are hidden from parents.
+ * club can't even be addressed. No review is needed: the new details are visible at once.
  */
 export async function updateOwnClub(
   input: ClubInput,
@@ -137,13 +148,13 @@ export async function updateOwnClub(
   return toClubResponse(await clubsRepository.updateClub(representative.clubId, input));
 }
 
-async function findClubsPage({
-  page,
-  pageSize,
-  approvalStatus,
-}: AdminListClubsQuery): Promise<PaginatedResponse<ClubResponse>> {
+async function findClubsPage(
+  { page, pageSize, approvalStatus }: AdminListClubsQuery,
+  onlyNotBlocked: boolean,
+): Promise<PaginatedResponse<ClubResponse>> {
   const { clubs, total } = await clubsRepository.findClubs({
     approvalStatus,
+    onlyNotBlocked,
     skip: (page - 1) * pageSize,
     take: pageSize,
   });
@@ -164,6 +175,7 @@ function toClubResponse(club: SportsClub): ClubResponse {
     contactPhone: club.contactPhone,
     contactEmail: club.contactEmail,
     approvalStatus: club.approvalStatus,
+    blocked: club.blockedAt !== null,
   };
 }
 

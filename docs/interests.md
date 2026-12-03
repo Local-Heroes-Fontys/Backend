@@ -13,7 +13,7 @@ Child  0..1 ── * Interest
 | Column       | Notes                                                                       |
 | ------------ | --------------------------------------------------------------------------- |
 | `parentId`   | Who is interested. Always the logged-in parent (from the token).            |
-| `activityId` | Only activities parents can see (approved activity of an approved club).    |
+| `activityId` | Only activities parents can see (approved, of an approved unblocked club).  |
 | `childId`    | Optional. `null` = interest without choosing a child. Must be the parent's. |
 | `status`     | `NEW` → `CONTACTED` → `TRIAL_ARRANGED` or `NOT_A_MATCH`. Starts as `NEW`.   |
 | `createdAt`  | When the parent showed interest.                                            |
@@ -125,3 +125,6 @@ with `requireClubRepresentative`).
 - **A message from the parent** with the interest, or a note from the club with the status.
 - **Matching the child's age** with the activity's `minAge`/`maxAge`. Not checked: the parent may
   ask about an activity for a sibling's age group, and the club decides.
+
+A **blocked parent's** interests are hidden from the club (also for status updates) until an
+administrator unblocks the parent; see [admin.md](admin.md#blocking).

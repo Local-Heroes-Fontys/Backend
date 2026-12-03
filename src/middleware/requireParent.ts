@@ -5,6 +5,7 @@ import * as parentsRepository from '../repositories/parents.repository';
 import * as authService from '../services/auth.service';
 import type { AuthenticatedParent } from '../types/auth.types';
 import { readBearerToken } from './readBearerToken';
+import { ACCOUNT_BLOCKED } from '../services/auth.service';
 
 /**
  * Put this before any route that only parents may use (everything under /api/me for parents). It
@@ -21,6 +22,10 @@ export async function requireParent(req: Request, _res: unknown, next: NextFunct
   const parent = await parentsRepository.findParentById(authService.verifyParentToken(token));
   if (!parent) {
     throw new AppError(401, 'Invalid or expired token');
+  }
+  // Checked on every request, so blocking takes effect at once, also for tokens issued earlier.
+  if (parent.blockedAt) {
+    throw new AppError(403, ACCOUNT_BLOCKED);
   }
 
   req.parent = { id: parent.id };
