@@ -306,7 +306,6 @@ describe('GET /api/me/club/interests', () => {
             name: 'Sam',
             birthYear: 2017,
             age: new Date().getFullYear() - 2017,
-            favouriteSports: [],
           },
         },
       ],
@@ -314,7 +313,7 @@ describe('GET /api/me/club/interests', () => {
     });
   });
 
-  it("shows the parent's contact details and the child's age and favourite sports", async () => {
+  it("shows the parent's contact details and the child's age, but not the favourite sports", async () => {
     await prisma.parent.update({
       where: { id: parentId },
       data: { name: 'Robin de Vries', phone: '06 1234 5678' },
@@ -338,12 +337,11 @@ describe('GET /api/me/club/interests', () => {
       name: 'Robin de Vries',
       phone: '06 1234 5678',
     });
-    // The age, not the birth month: the club doesn't need more than that.
+    // The age, not the birth month, and no favourite sports: the club doesn't need more than that.
     expect(interest.child).toEqual({
       name: null,
       birthYear: new Date().getFullYear() - 9,
       age: 9,
-      favouriteSports: ['Judo', 'Voetbal'],
     });
   });
 

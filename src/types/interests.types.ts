@@ -15,8 +15,9 @@ export interface ParentInterestResponse {
 
 /**
  * An interest as the club sees it. Only what the club needs to get in touch: the parent's email,
- * name and phone (null = not shared) and the child's (optional) name, age and favourite sports.
- * Never the parent's id, the child's birth month or other children.
+ * name and phone (null = not shared) and the child's (optional) name and age. Never the parent's
+ * id, the child's birth month, the child's favourite sports (personal, only used to filter for the
+ * parent) or other children.
  */
 export interface ClubInterestResponse {
   id: number;
@@ -29,7 +30,5 @@ export interface ClubInterestResponse {
     name: string | null;
     birthYear: number;
     age: number;
-    /** Names, sorted. */
-    favouriteSports: string[];
   } | null;
 }

@@ -16,15 +16,9 @@ const parentInterestInclude = {
 const clubInterestInclude = {
   activity: { select: { id: true, name: true } },
   parent: { select: { email: true, name: true, phone: true } },
-  // The month is read to work out the age; only the age leaves the server, not the month.
-  child: {
-    select: {
-      name: true,
-      birthYear: true,
-      birthMonth: true,
-      favouriteSports: { select: { sport: { select: { name: true } } } },
-    },
-  },
+  // The month is read to work out the age; only the age leaves the server, not the month. The
+  // favourite sports are not read at all: they are personal and the club doesn't need them.
+  child: { select: { name: true, birthYear: true, birthMonth: true } },
 } satisfies Prisma.InterestInclude;
 
 export type ParentInterestRecord = Prisma.InterestGetPayload<{

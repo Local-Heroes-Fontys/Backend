@@ -130,7 +130,6 @@ function toClubInterestResponse(interest: ClubInterestRecord): ClubInterestRespo
       name: child.name,
       birthYear: child.birthYear,
       age: childAge(child),
-      favouriteSports: child.favouriteSports.map(({ sport }) => sport.name).sort(),
     },
   };
 }

@@ -143,7 +143,8 @@ Files are named `<feature>.<layer>.ts` with the feature in plural camelCase
 7. **Money is exact:** `DECIMAL` in MySQL, a string like `"32.50"` in JSON, never JavaScript number
    arithmetic on amounts. Cost items are never summed into one total.
 8. **Store as little as possible about children:** birth year and month (never the day), name
-   and favourite sports optional. Send a club the age, not the birth month. `null` means
+   and favourite sports optional. Send a club the age, not the birth month, and never the
+   favourite sports. `null` means
    "not shared"; blank strings become `null`. Deleting a parent cascades to children and their
    saved activities.
 9. **Passwords** only through `password.service.ts`; emails are trimmed and lowercased. **One email,
