@@ -1,0 +1,136 @@
+# Architecture
+
+How the backend is built and why. Feature details are in the feature docs
+([activities](activities.md), [clubs](clubs.md), [parents and children](parents-and-children.md)).
+
+## Overview
+
+```text
+Browser (React SPA, ../Frontend)
+   │  JSON over HTTP, /api/...
+   ▼
+Express app (src/app.ts): helmet → cors (CORS_ORIGIN) → express.json → /api routes
+   │                                                   → notFound → errorHandler
+   ▼
+route → [middleware] → controller → service → repository → Prisma Client → MySQL 8.4
+```
+
+One Node.js process, one MySQL database. No background jobs, no cache, no file storage yet.
+
+## The layers
+
+| Layer      | Folder              | Does                                                                                | Never                                 |
+| ---------- | ------------------- | ----------------------------------------------------------------------------------- | ------------------------------------- |
+| Route      | `src/routes/`       | Maps method + URL to a controller, adds middleware (`requireClubRepresentative`)    | Logic of any kind                     |
+| Controller | `src/controllers/`  | `schema.parse()` on body/query/params, calls one service function, sets status code | Business rules, database calls        |
+| Validator  | `src/validators/`   | Zod schemas and the input types inferred from them                                  | Database lookups                      |
+| Service    | `src/services/`     | Business rules: existence, ownership, conflicts; maps records to DTOs               | `req`/`res`, Prisma calls             |
+| Repository | `src/repositories/` | Prisma queries; translates Prisma error codes into `null`/`false`                   | HTTP status codes, business decisions |
+| Types      | `src/types/`        | Repository input types and response DTOs                                            | Runtime code                          |
+
+Express 5 passes errors from async handlers to `errorHandler` by itself, so controllers and
+middleware just `throw`; there is no `try/catch` or `next(err)` in them.
+
+### Route registration
+
+All routers are registered in `src/routes/index.ts` under `/api`. Routes nested under a parent use
+`Router({ mergeParams: true })` so the parent's URL params (`:parentId`, `:childId`) are visible.
+A more specific mount path (`/parents/:parentId/children/:childId/saved-activities`) is registered
+**before** the less specific one (`/parents/:parentId/children`).
+
+## Errors
+
+`AppError(statusCode, message)` is for expected problems; its message is sent to the client. The
+error handler (`src/middleware/errorHandler.ts`) produces one shape for everything:
+
+```json
+{ "error": { "message": "Child not found" } }
+```
+
+| Thrown                       | Status  | Body                                                                               |
+| ---------------------------- | ------- | ---------------------------------------------------------------------------------- |
+| `AppError`                   | its own | `{ error: { message } }`                                                           |
+| `ZodError` (from `.parse()`) | 400     | `{ error: { message: "Validation failed", details: [{ field, message }] } }`       |
+| Invalid JSON body            | 400     | `{ error: { message: "Request body is not valid JSON" } }`                         |
+| Unknown route                | 404     | `{ error: { message: "Route not found: GET /api/..." } }`                          |
+| Anything else                | 500     | `{ error: { message: "Internal server error" } }` (details only in the server log) |
+
+## Authentication and ownership
+
+| Who                 | How they are identified today                                                                                                                             |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anyone              | Nothing needed for reading sports, clubs and activities, and for registering                                                                              |
+| Club representative | `Authorization: Bearer <JWT>`; `requireClubRepresentative` verifies it and loads the representative **and their club from the database** on every request |
+| Parent              | **Not yet.** `parentId` comes from the URL; there is no parent login                                                                                      |
+
+- The JWT (`src/services/auth.service.ts`) holds only the representative id (`sub`) and role,
+  signed with HS256 and `JWT_SECRET`, valid 8 hours. There is no login endpoint yet;
+  `npm run token:dev -- <email>` prints a token outside production.
+- Ownership is part of the query (`where: { id, clubId }` / `{ id, parentId }`), so a user can never
+  read or change another user's rows, even with a guessed id.
+- 403 vs 404: club and activity data is public, so "this is not yours" (403) reveals nothing.
+  A child of another parent gives **404**, so the API never confirms that a child exists.
+
+**When parent login is added:** add a `requireParent` middleware like `requireClubRepresentative`,
+and in every `/parents/:parentId/...` route check that the logged-in parent is `:parentId`
+(or drop `:parentId` from the URL and take it from the token).
+
+## Data model
+
+```text
+Sport 1 ──── * Activity * ──── 1 SportsClub 1 ──── * ClubRepresentative
+                  │ 1  │ 1
+                  │    * CostItem
+                  * SavedActivity * ──── 1 Child * ──── 1 Parent
+```
+
+| Table                  | Key points                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------------- |
+| `sports`               | Fixed list from the seed, Dutch names, unique name                                          |
+| `sports_clubs`         | `approvalStatus` PENDING/APPROVED/REJECTED (not enforced yet); optional contact fields      |
+| `club_representatives` | Unique email, scrypt `passwordHash`; deleting a club with representatives is refused        |
+| `activities`           | One weekly slot (`weekday`, `"HH:mm"` times); CHECK constraints; sport/club `Restrict`      |
+| `cost_items`           | `DECIMAL(8,2)` amount + type + frequency; cascade with the activity                         |
+| `parents`              | Unique email, scrypt `passwordHash`                                                         |
+| `children`             | `birthYear` (`YEAR`), optional `name`; cascade with the parent                              |
+| `saved_activities`     | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity |
+
+Delete rules, chosen on purpose:
+
+- **Cascade** where the row has no meaning without its owner: cost items, children, saved activities.
+- **Restrict** where a delete would destroy other people's data by accident: a sport or club that
+  still has activities, a club that still has representatives.
+
+The schema is `database/schema.prisma`; Prisma generates the SQL in `database/migrations/`. CHECK
+constraints (non-blank text, age range, time format, `startTime < endTime`, `amount >= 0`) are
+hand-written in migrations because Prisma's schema language can't describe them.
+
+## Design decisions
+
+| Decision                                          | Why                                                                                             |
+| ------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Express + Prisma + MySQL, plain layered structure | Easy for a student team to learn; one pattern for every feature                                 |
+| Zod for input **and** env vars                    | One validation library; the app stops at startup with a clear message when `.env` is wrong      |
+| DTOs mapped by hand in services                   | The API shape stays stable when the schema changes; secrets (hashes) can never leak by accident |
+| Money as `DECIMAL` / JSON string                  | Floats can't store most decimals exactly                                                        |
+| Times as `"HH:mm"` text                           | Sorts correctly as text, no timezone conversions                                                |
+| Child: birth year only, optional name             | Store as little as possible about children (privacy)                                            |
+| Club looked up from DB on every request           | A changed membership takes effect immediately and can't be faked in the token                   |
+| scrypt from Node's `crypto`                       | No extra dependency; settings stored in each hash so they can be raised later                   |
+| Real test database instead of mocks for API tests | What we need to prove (constraints, cascades, filters, races) happens in MySQL                  |
+| `PUT` to save an activity for a child             | Saving is idempotent: twice gives one row (201 first time, 200 after)                           |
+
+When you change a decision, update this table and say why.
+
+## Maintenance notes
+
+- **Changing the schema:** edit `schema.prisma` → `npm run db:migrate -- --name <change>` → commit
+  the migration. A migration that is already on `dev` is never edited; add a new one.
+- **Changing a validator rule that the database also checks:** add a migration that changes the
+  CHECK constraint too.
+- **Changing a response DTO:** the frontend depends on it. Update the feature doc,
+  `docs/api-overview.md`, the Postman collection and the tests, and mention it in the PR.
+- **New table:** add it to the `beforeEach` cleanup in every test file that creates its rows, in
+  foreign-key order (children first).
+- **New env variable:** add it to `src/config/env.ts`, `.env.example` and the `env` block of
+  `vitest.config.mts` if tests need it.
