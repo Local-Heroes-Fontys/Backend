@@ -123,9 +123,7 @@ Delete rules, chosen on purpose:
 - **Cascade** where the row has no meaning without its owner: time slots, cost items, children,
   saved activities, interests, an account's email registration.
 - **Restrict** where a delete would destroy other people's data by accident: a sport or club that
-  still has activities, a club that still has representatives. A sport that an activity's
-  `approvedCopy` still uses is refused too, by a check in `sports.repository.ts` (a foreign key
-  can't look inside JSON).
+  still has activities, a club that still has representatives.
 
 The schema is `database/schema.prisma`; Prisma generates the SQL in `database/migrations/`. CHECK
 constraints (non-blank text, age range, time format, `startTime < endTime`, `amount >= 0`, fund

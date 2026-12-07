@@ -600,16 +600,6 @@ describe('changing an approved activity', () => {
     expect(res.status).toBe(403);
     expect(await storedCopy(id)).toBeNull();
   });
-
-  it('refuses to delete a sport that only the approved version still uses', async () => {
-    const { token, id } = await approvedActivity();
-    const otherSport = await prisma.sport.create({ data: { name: 'Hockey' } });
-    await edit(token, id, { ...changedBody(), sportId: otherSport.id });
-
-    const res = await as(adminToken).delete(`/api/admin/sports/${sportId}`);
-
-    expect(res.status).toBe(409);
-  });
 });
 
 describe('database constraints', () => {

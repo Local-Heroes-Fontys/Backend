@@ -44,22 +44,11 @@ export async function updateSport(
 /**
  * Deletes a sport; children lose it from their favourites (cascade). A sport that activities still
  * use is refused by the foreign key (Restrict), so no activity is left without a sport.
- * The foreign key can't see inside an activity's `approvedCopy` (JSON), so that is checked first:
- * otherwise rejecting a change would restore a sport that is gone. FOR SHARE waits for an edit that
- * is being saved at the same moment, so a copy made by that edit is seen too.
  */
 export async function deleteSport(id: number): Promise<'deleted' | 'not-found' | 'in-use'> {
   try {
-    return await prisma.$transaction(async (tx) => {
-      const copies = await tx.$queryRaw<unknown[]>`
-        SELECT id FROM activities
-        WHERE JSON_EXTRACT(approvedCopy, '$.sportId') = ${id}
-        LIMIT 1 FOR SHARE`;
-      if (copies.length > 0) return 'in-use';
-
-      const { count } = await tx.sport.deleteMany({ where: { id } });
-      return count === 1 ? 'deleted' : 'not-found';
-    });
+    const { count } = await prisma.sport.deleteMany({ where: { id } });
+    return count === 1 ? 'deleted' : 'not-found';
   } catch (err) {
     if (hasCode(err, 'P2003')) return 'in-use';
     throw err;

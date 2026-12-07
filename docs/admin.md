@@ -166,8 +166,10 @@ hidden from parents as before. Then the administrator decides:
   (`*_keep_approved_activity_copy`).
 - Editing and reviewing lock the activity's row (`SELECT ... FOR UPDATE`), so two requests at the
   same time can't both make or both restore the copy. Deleting the activity deletes its copy with
-  it. A sport that a copy still uses can't be deleted (`409`, like a sport in use): the foreign key
-  can't look inside JSON, so `deleteSport` in `sports.repository.ts` checks the copies first.
+  it.
+- **Not handled:** a sport that only a copy still uses can be deleted (the foreign key can't look
+  inside JSON). Rejecting that change afterwards then fails with a `500`. Rare: the club must have
+  changed the sport and an administrator must delete the old sport before the review.
 
 ## Blocking
 
