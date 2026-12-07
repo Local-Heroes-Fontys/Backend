@@ -122,6 +122,8 @@ export async function getActivityForAdmin(id: number): Promise<ActivityResponse>
 /**
  * Approves or rejects an activity, or sends it back with a note (NEEDS_CHANGES). An approved
  * activity of a club that is not approved stays hidden until the club is approved too.
+ * Rejecting a change to an approved activity restores the last approved version, which is
+ * APPROVED again (see reviewActivity in the repository).
  */
 export async function reviewActivity(
   id: number,
@@ -152,7 +154,8 @@ export async function createActivity(
 
 /**
  * Replaces the activity. It goes back to PENDING (also after NEEDS_CHANGES: this is how the club
- * sends it again): an administrator has to review the changes.
+ * sends it again): an administrator has to review the changes. The last approved version is kept,
+ * so a rejected change can be undone.
  */
 export async function updateActivity(
   id: number,

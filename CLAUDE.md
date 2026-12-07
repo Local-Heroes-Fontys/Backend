@@ -73,13 +73,17 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
     See `docs/auth.md#one-email-one-account`.
   - Administrators manage the sports (`/api/admin/sports`; a sport in use can't be deleted). The
     seed only fills an empty sports table. See `docs/activities.md#managing-sports-administrators`.
+- **In review (`feature/activity-restore-on-reject`):**
+  - BPMN v3: editing an `APPROVED` activity keeps a copy of its last approved version (one JSON
+    column, `activities.approvedCopy`, no new tables); rejecting the change restores it as
+    `APPROVED`, approving the change removes it. See
+    `docs/admin.md#rejecting-a-change-to-an-approved-activity`.
 - **Not built yet (known gaps):**
   - No rate limiting on the login endpoints; no logout/token revocation; no forgotten-password
     flow (needs email).
   - No email notifications (e.g. to a club when a new interest arrives).
-  - BPMN v3 gaps: keeping the old version of an edited activity (and restoring it on decline), the
-    privacy statement at sign-up, notifications (processes 3-6, incl. the club's update to
-    interested parents), and the real Jeugdfonds questions.
+  - BPMN v3 gaps: the privacy statement at sign-up, notifications (processes 3-6, incl. the club's
+    update to interested parents), and the real Jeugdfonds questions.
   - No CI pipeline: run the checks below yourself before opening a PR.
 
 ## Tech stack (decided)

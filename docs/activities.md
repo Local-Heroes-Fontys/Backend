@@ -313,7 +313,9 @@ Two kinds of tests:
   Administrators approve, reject or send them back with a note (`NEEDS_CHANGES`), see
   [admin.md](admin.md). `reviewNote` in the response is that note (`null` otherwise); the club
   sees it in `GET /api/me/club/activities`. Editing the activity sends it back to `PENDING` and
-  clears the note.
+  clears the note. Editing an `APPROVED` activity keeps its approved version; if the change is
+  rejected, that version comes back online (see
+  [admin.md](admin.md#rejecting-a-change-to-an-approved-activity)).
 - **Free activity** = an empty `costItems` list.
 - **One or more weekly time slots** per activity, each within one day (`startTime` before `endTime`).
   No dates, holidays or exceptions yet.

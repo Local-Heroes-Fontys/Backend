@@ -114,12 +114,18 @@ differs from it on purpose, the reason is in the table below or in the feature d
 | `funds`                  | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed     |
 | `account_emails`         | Every account's email as primary key + a link to its one account; cascade with the account  |
 
+`activities.approvedCopy` (JSON, not in the ERD) keeps the last approved content of a changed
+activity until the change is reviewed. It is one column instead of extra tables, so the ERD's
+tables stay as they are; see [admin.md](admin.md#rejecting-a-change-to-an-approved-activity).
+
 Delete rules, chosen on purpose:
 
 - **Cascade** where the row has no meaning without its owner: time slots, cost items, children,
   saved activities, interests, an account's email registration.
 - **Restrict** where a delete would destroy other people's data by accident: a sport or club that
-  still has activities, a club that still has representatives.
+  still has activities, a club that still has representatives. A sport that an activity's
+  `approvedCopy` still uses is refused too, by a check in `sports.repository.ts` (a foreign key
+  can't look inside JSON).
 
 The schema is `database/schema.prisma`; Prisma generates the SQL in `database/migrations/`. CHECK
 constraints (non-blank text, age range, time format, `startTime < endTime`, `amount >= 0`, fund

@@ -422,12 +422,214 @@ describe('activity needs changes', () => {
   });
 });
 
+describe('changing an approved activity', () => {
+  // The approved version: one time slot and one cost item, so the test can see that both come back.
+  function approvedBody() {
+    return {
+      name: 'Voetbaltraining O10',
+      description: 'Wekelijkse training voor kinderen tot 10 jaar.',
+      sportId,
+      minAge: 8,
+      maxAge: 10,
+      locationType: 'OUTDOOR',
+      location: 'Sportpark Eindhoven Noord',
+      schedules: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:30' }],
+      costItems: [{ type: 'Contributie', amount: '20.00', frequency: 'MONTHLY' }],
+    };
+  }
+
+  // A change to every part: the fields, the time slots and the cost items.
+  function changedBody(name = 'Voetbaltraining O10 (nieuw)') {
+    return {
+      ...approvedBody(),
+      name,
+      minAge: 9,
+      schedules: [{ dayOfWeek: 'FRIDAY', startTime: '18:00', endTime: '19:00' }],
+      costItems: [
+        { type: 'Contributie', amount: '35.00', frequency: 'MONTHLY' },
+        { type: 'Tenue', amount: '25.00', frequency: 'ONE_TIME' },
+      ],
+    };
+  }
+
+  async function approvedActivity() {
+    const { token } = await createClub('Club', 'APPROVED');
+    const created = await as(token).post('/api/activities').send(approvedBody());
+    expect(created.status).toBe(201);
+    expect((await review('activities', created.body.id, 'APPROVED')).status).toBe(200);
+    return { token, id: created.body.id as number };
+  }
+
+  function edit(token: string, id: number, body: object) {
+    return as(token).put(`/api/activities/${id}`).send(body);
+  }
+
+  function decide(id: number, body: object) {
+    return as(adminToken).put(`/api/admin/activities/${id}/approval-status`).send(body);
+  }
+
+  // The copy of the approved version in the database (the API never shows it).
+  async function storedCopy(id: number) {
+    const activity = await prisma.activity.findUniqueOrThrow({
+      where: { id },
+      select: { approvedCopy: true },
+    });
+    return activity.approvedCopy;
+  }
+
+  // What parents saw before the change.
+  function expectApprovedContent(activity: Record<string, unknown>) {
+    expect(activity).toMatchObject({
+      name: 'Voetbaltraining O10',
+      minAge: 8,
+      schedules: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:30' }],
+      costItems: [{ type: 'Contributie', amount: '20.00', frequency: 'MONTHLY' }],
+    });
+    expect(activity.costItems).toHaveLength(1);
+  }
+
+  it('hides the change from parents while it waits, and keeps the approved version', async () => {
+    const { token, id } = await approvedActivity();
+
+    const res = await edit(token, id, changedBody());
+
+    expect(res.body).toMatchObject({
+      approvalStatus: 'PENDING',
+      name: 'Voetbaltraining O10 (nieuw)',
+    });
+    expect((await as(parentToken).get(`/api/activities/${id}`)).status).toBe(404);
+    // The amount is kept as an exact string, never as a JSON number.
+    expect(await storedCopy(id)).toMatchObject({
+      name: 'Voetbaltraining O10',
+      schedules: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:30' }],
+      costItems: [{ type: 'Contributie', amount: '20.00', frequency: 'MONTHLY' }],
+    });
+  });
+
+  it('restores the approved version when the change is rejected, visible to parents again', async () => {
+    const { token, id } = await approvedActivity();
+    await edit(token, id, changedBody());
+
+    const res = await decide(id, { approvalStatus: 'REJECTED', reviewNote: 'Te duur.' });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ approvalStatus: 'APPROVED', reviewNote: null });
+    expectApprovedContent(res.body);
+    const forParents = await as(parentToken).get(`/api/activities/${id}`);
+    expect(forParents.status).toBe(200);
+    expectApprovedContent(forParents.body);
+    const saved = await prisma.activity.findUniqueOrThrow({ where: { id } });
+    expect(saved.reviewedById).toBe(administratorId);
+    expect(saved.approvedCopy).toBeNull();
+  });
+
+  it('keeps the new version when the change is approved, and removes the old one', async () => {
+    const { token, id } = await approvedActivity();
+    await edit(token, id, changedBody());
+
+    const res = await decide(id, { approvalStatus: 'APPROVED' });
+
+    expect(res.body).toMatchObject({
+      approvalStatus: 'APPROVED',
+      name: 'Voetbaltraining O10 (nieuw)',
+    });
+    expect(res.body.costItems).toHaveLength(2);
+    expect(await storedCopy(id)).toBeNull();
+  });
+
+  it('restores the approved version, not the first change, when the club edits twice', async () => {
+    const { token, id } = await approvedActivity();
+    await edit(token, id, changedBody('Eerste wijziging'));
+    await edit(token, id, changedBody('Tweede wijziging'));
+
+    const res = await decide(id, { approvalStatus: 'REJECTED' });
+
+    expectApprovedContent(res.body);
+  });
+
+  it('keeps the approved version through NEEDS_CHANGES until the final decision', async () => {
+    const { token, id } = await approvedActivity();
+    await edit(token, id, changedBody());
+
+    const needsChanges = await decide(id, {
+      approvalStatus: 'NEEDS_CHANGES',
+      reviewNote: 'Leg uit waarom de prijs omhoog gaat.',
+    });
+    await edit(token, id, changedBody('Met uitleg'));
+    const rejected = await decide(id, { approvalStatus: 'REJECTED' });
+
+    expect(needsChanges.body.approvalStatus).toBe('NEEDS_CHANGES');
+    expect(rejected.body.approvalStatus).toBe('APPROVED');
+    expectApprovedContent(rejected.body);
+  });
+
+  it('has nothing to restore for a new activity that was never approved', async () => {
+    const { token } = await createClub('Club', 'APPROVED');
+    const activity = await createActivity(token);
+    await edit(token, activity.id, changedBody());
+
+    const res = await decide(activity.id, { approvalStatus: 'REJECTED' });
+
+    expect(res.body).toMatchObject({
+      approvalStatus: 'REJECTED',
+      name: 'Voetbaltraining O10 (nieuw)',
+    });
+    expect(await storedCopy(activity.id)).toBeNull();
+  });
+
+  it('keeps the approved version when two edits arrive at the same time', async () => {
+    const { token, id } = await approvedActivity();
+
+    const results = await Promise.all([
+      edit(token, id, changedBody('Wijziging A')),
+      edit(token, id, changedBody('Wijziging B')),
+    ]);
+
+    expect(results.map((res) => res.status)).toEqual([200, 200]);
+    // Not one of the two changes: the second edit must not copy the first one.
+    expect(await storedCopy(id)).toMatchObject({ name: 'Voetbaltraining O10' });
+    expectApprovedContent((await decide(id, { approvalStatus: 'REJECTED' })).body);
+  });
+
+  it("returns 403 for another club's activity and keeps nothing", async () => {
+    const { id } = await approvedActivity();
+    const other = await createClub('Andere', 'APPROVED');
+
+    const res = await edit(other.token, id, changedBody());
+
+    expect(res.status).toBe(403);
+    expect(await storedCopy(id)).toBeNull();
+  });
+
+  it('refuses to delete a sport that only the approved version still uses', async () => {
+    const { token, id } = await approvedActivity();
+    const otherSport = await prisma.sport.create({ data: { name: 'Hockey' } });
+    await edit(token, id, { ...changedBody(), sportId: otherSport.id });
+
+    const res = await as(adminToken).delete(`/api/admin/sports/${sportId}`);
+
+    expect(res.status).toBe(409);
+  });
+});
+
 describe('database constraints', () => {
   it('refuses a PENDING club with a review date', async () => {
     const { club } = await createClub('Club');
 
     await expect(
       prisma.sportsClub.update({ where: { id: club.id }, data: { reviewedAt: new Date() } }),
+    ).rejects.toThrow();
+  });
+
+  it('refuses an APPROVED activity that still has a copy of an approved version', async () => {
+    const { token } = await createClub('Club', 'APPROVED');
+    const activity = await createActivity(token);
+
+    await expect(
+      prisma.activity.update({
+        where: { id: activity.id },
+        data: { approvalStatus: 'APPROVED', approvedCopy: { name: 'Oud' } },
+      }),
     ).rejects.toThrow();
   });
 

@@ -275,6 +275,13 @@ model Activity {
   // The administrator's note to the club: required with NEEDS_CHANGES, optional with REJECTED,
   // NULL otherwise (CHECK constraints in *_add_review_note). Cleared when the club edits again.
   reviewNote     String?        @db.VarChar(1000)
+  // BPMN v3: a copy of the last approved content (fields, time slots, cost items) while a change
+  // waits for review, as JSON (`ApprovedCopy` in activities.repository.ts). One column instead of
+  // extra tables, so the ERD's tables stay as they are. Filled when a club edits an APPROVED
+  // activity; emptied when the change is approved; copied back when it is rejected, so a rejected
+  // change never takes a good activity offline. NULL otherwise, so always NULL when APPROVED.
+  // Only the repository writes it, from an activity the database already checked.
+  approvedCopy   Json?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 

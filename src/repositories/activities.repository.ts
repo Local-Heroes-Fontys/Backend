@@ -85,21 +85,31 @@ export function createActivity(clubId: number, { schedules, costItems, ...fields
 }
 
 // The update and delete below only match a row when BOTH the id and the club are right. The
-// ownership check and the write are therefore one database operation, so nothing can change in
-// between. They return null/false when no row matched; the service then decides between 404 and 403.
+// ownership check and the write happen in one transaction (the update) or one operation (the
+// delete), so nothing can change in between. They return null/false when no row matched; the
+// service then decides between 404 and 403.
 
 // PUT replaces the time slots and cost items: delete all existing ones, then create the submitted
 // ones.
 // This is also one transaction, so a failure never leaves the activity half-updated.
-// The changed activity has not been reviewed yet, so it goes back to PENDING.
+// The changed activity has not been reviewed yet, so it goes back to PENDING. When it was APPROVED,
+// its approved content is first copied to `approvedCopy`, so a rejection can restore it. A later
+// edit before the review keeps that copy: it is the last version an administrator approved.
 export async function updateOwnActivity(
   id: number,
   clubId: number,
   { schedules, costItems, ...fields }: ActivityData,
 ): Promise<ActivityWithRelations | null> {
-  try {
-    return await prisma.activity.update({
+  return prisma.$transaction(async (tx) => {
+    await lockActivity(tx, id);
+    const current = await tx.activity.findFirst({
       where: { id, clubId },
+      include: activityInclude,
+    });
+    if (!current) return null;
+
+    return tx.activity.update({
+      where: { id },
       data: {
         ...fields,
         approvalStatus: 'PENDING',
@@ -107,15 +117,14 @@ export async function updateOwnActivity(
         reviewedAt: null,
         // The old note was about the old version; the club has now answered it.
         reviewNote: null,
+        // undefined leaves an existing copy as it is.
+        approvedCopy: current.approvalStatus === 'APPROVED' ? copyOf(current) : undefined,
         schedules: { deleteMany: {}, create: schedules },
         costItems: { deleteMany: {}, create: costItems },
       },
       include: activityInclude,
     });
-  } catch (err) {
-    if (isRecordNotFound(err)) return null;
-    throw err;
-  }
+  });
 }
 
 // The time slots, cost items, saved entries and interests are removed by the database itself (ON DELETE CASCADE in the schema).
@@ -126,7 +135,13 @@ export async function deleteOwnActivity(id: number, clubId: number): Promise<boo
 
 /**
  * Records an administrator's decision and note (null removes an earlier note). Returns null when the
- * activity doesn't exist.
+ * activity doesn't exist. When the activity is a change to an approved activity (it has an
+ * `approvedCopy`):
+ * - APPROVED: the change is accepted, so the copy is no longer needed and is removed.
+ * - REJECTED: the copy is put back and the activity is APPROVED again, so parents see the last
+ *   approved content instead of nothing. It gets no note: an approved activity never has one
+ *   (CHECK constraint in *_bpmn_v3_children_contact_review).
+ * - NEEDS_CHANGES: the copy is kept until the final decision.
  */
 export async function reviewActivity(
   id: number,
@@ -134,19 +149,81 @@ export async function reviewActivity(
   reviewNote: string | null,
   administratorId: number,
 ): Promise<ActivityWithRelations | null> {
-  try {
-    return await prisma.activity.update({
+  return prisma.$transaction(async (tx) => {
+    if (!(await lockActivity(tx, id))) return null;
+
+    const { approvedCopy } = await tx.activity.findUniqueOrThrow({
       where: { id },
-      data: { approvalStatus, reviewNote, reviewedById: administratorId, reviewedAt: new Date() },
+      select: { approvedCopy: true },
+    });
+    const decision = { reviewedById: administratorId, reviewedAt: new Date() };
+
+    if (approvedCopy !== null && approvalStatus === 'REJECTED') {
+      // Only copyOf (via updateOwnActivity) writes this column, so it always has this shape.
+      const { schedules, costItems, ...fields } = approvedCopy as unknown as ActivityData;
+      return tx.activity.update({
+        where: { id },
+        data: {
+          ...fields,
+          ...decision,
+          approvalStatus: 'APPROVED',
+          reviewNote: null,
+          approvedCopy: Prisma.DbNull,
+          schedules: { deleteMany: {}, create: schedules },
+          costItems: { deleteMany: {}, create: costItems },
+        },
+        include: activityInclude,
+      });
+    }
+
+    return tx.activity.update({
+      where: { id },
+      data: {
+        ...decision,
+        approvalStatus,
+        reviewNote,
+        // undefined leaves the copy as it is (NEEDS_CHANGES, or there is none).
+        approvedCopy: approvalStatus === 'APPROVED' ? Prisma.DbNull : undefined,
+      },
       include: activityInclude,
     });
-  } catch (err) {
-    if (isRecordNotFound(err)) return null;
-    throw err;
-  }
+  });
 }
 
-// P2025 is Prisma's error code for "the record to update was not found".
-function isRecordNotFound(err: unknown) {
-  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2025';
+/**
+ * Locks the activity's row until the transaction ends (SELECT ... FOR UPDATE) and returns whether it
+ * exists. A second edit or review of the same activity waits here, so two requests at the same time
+ * can never both make or both restore the copy of the approved version.
+ */
+async function lockActivity(tx: Prisma.TransactionClient, id: number): Promise<boolean> {
+  const rows = await tx.$queryRaw<unknown[]>`SELECT id FROM activities WHERE id = ${id} FOR UPDATE`;
+  return rows.length === 1;
+}
+
+/**
+ * The content a club fills in and an administrator reviews, without ids, status or dates, in the
+ * shape of ActivityData: the same shape a club sends, so it can be written back as-is.
+ */
+function copyOf(activity: ActivityWithRelations) {
+  const { name, description, sportId, minAge, maxAge, locationType, location } = activity;
+  return {
+    name,
+    description,
+    sportId,
+    minAge,
+    maxAge,
+    locationType,
+    location,
+    schedules: activity.schedules.map(({ dayOfWeek, startTime, endTime }) => ({
+      dayOfWeek,
+      startTime,
+      endTime,
+    })),
+    // toFixed(2) gives an exact string such as "20.00": JSON would turn a number into a float.
+    costItems: activity.costItems.map(({ type, amount, frequency }) => ({
+      type,
+      amount: amount.toFixed(2),
+      frequency,
+    })),
+  } satisfies ActivityData;
 }
