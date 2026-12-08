@@ -8,6 +8,7 @@ import {
   createParentToken,
   createRepresentativeToken,
 } from '../src/services/auth.service';
+import { insertActivity, insertPendingChange } from './helpers/activities';
 import { as } from './helpers/api';
 
 // Tests for interests: a parent shows interest in an activity, the club follows up.
@@ -79,20 +80,17 @@ async function createActivity(
   name: string,
   approvalStatus: 'PENDING' | 'APPROVED' = 'APPROVED',
 ) {
-  const activity = await prisma.activity.create({
-    data: {
-      name,
-      description: 'Wekelijkse training voor kinderen.',
-      sportId,
-      clubId,
-      minAge: 6,
-      maxAge: 12,
-      locationType: 'OUTDOOR',
-      location: 'Sportpark Eindhoven Noord',
-      approvalStatus,
-      reviewedAt: approvalStatus === 'APPROVED' ? new Date() : null,
-      schedules: { create: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:00' }] },
-    },
+  const activity = await insertActivity(clubId, {
+    name,
+    description: 'Wekelijkse training voor kinderen.',
+    sportId,
+    minAge: 6,
+    maxAge: 12,
+    locationType: 'OUTDOOR',
+    location: 'Sportpark Eindhoven Noord',
+    approvalStatus,
+    reviewedAt: approvalStatus === 'APPROVED' ? new Date() : null,
+    schedules: { create: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:00' }] },
   });
   return activity.id;
 }
@@ -106,6 +104,7 @@ beforeEach(async () => {
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
   await prisma.activitySchedule.deleteMany();
+  await prisma.activityVersion.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();
@@ -252,13 +251,13 @@ describe('GET /api/me/interests', () => {
 
   it('leaves out an activity that is being reviewed again, but the club still sees it', async () => {
     await showInterest({ activityId });
-    await prisma.activity.update({
-      where: { id: activityId },
-      data: { approvalStatus: 'PENDING', reviewedAt: null },
-    });
+    await insertPendingChange(activityId, { name: 'Nieuwe naam' });
 
     expect((await api().get(INTERESTS)).body.data).toEqual([]);
-    expect((await clubGet(CLUB_INTERESTS)).body.data).toHaveLength(1);
+    const forClub = (await clubGet(CLUB_INTERESTS)).body.data;
+    expect(forClub).toHaveLength(1);
+    // The club sees its own newest text.
+    expect(forClub[0].activity.name).toBe('Nieuwe naam');
   });
 });
 

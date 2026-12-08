@@ -8,6 +8,7 @@ import {
   createParentToken,
   createRepresentativeToken,
 } from '../src/services/auth.service';
+import { insertActivity } from './helpers/activities';
 import { as } from './helpers/api';
 
 // Tests for the sports:
@@ -31,6 +32,7 @@ beforeEach(async () => {
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
   await prisma.activitySchedule.deleteMany();
+  await prisma.activityVersion.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();
@@ -73,19 +75,16 @@ async function createSport(name: string) {
 }
 
 function createActivity(sportId: number) {
-  return prisma.activity.create({
-    data: {
-      name: 'Training',
-      description: 'Training voor beginners.',
-      minAge: 6,
-      maxAge: 10,
-      locationType: 'OUTDOOR',
-      location: 'Veld 1',
-      sportId,
-      clubId,
-      approvalStatus: 'APPROVED',
-      schedules: { create: { dayOfWeek: 'MONDAY', startTime: '17:00', endTime: '18:00' } },
-    },
+  return insertActivity(clubId, {
+    name: 'Training',
+    description: 'Training voor beginners.',
+    minAge: 6,
+    maxAge: 10,
+    locationType: 'OUTDOOR',
+    location: 'Veld 1',
+    sportId,
+    approvalStatus: 'APPROVED',
+    schedules: { create: { dayOfWeek: 'MONDAY', startTime: '17:00', endTime: '18:00' } },
   });
 }
 

@@ -120,7 +120,8 @@ function toClubInterestResponse(interest: ClubInterestRecord): ClubInterestRespo
     id: interest.id,
     status: interest.status,
     createdAt: interest.createdAt.toISOString(),
-    activity: { id: interest.activity.id, name: interest.activity.name },
+    // The repository loads only the newest version.
+    activity: { id: interest.activity.id, name: interest.activity.versions[0].name },
     parent: {
       email: interest.parent.email,
       name: interest.parent.name,

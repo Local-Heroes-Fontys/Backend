@@ -82,14 +82,12 @@ The details, with all login endpoints, are in [auth.md](auth.md).
 ## Data model
 
 ```text
-Sport 1 ──── * Activity * ──── 1 SportsClub 1 ──── * ClubRepresentative
-                 │ 1
-                 ├──── * ActivitySchedule   (1 or more)
-                 ├──── * CostItem
-                 ├──── * SavedActivity * ──── 1 Child * ──── 1 Parent
-                 └──── * Interest             (* ──── 1 Parent, * ──── 0..1 Child)
+Sport 1 ──── * ActivityVersion 1..2 ──── 1 Activity * ──── 1 SportsClub 1 ──── * ClubRepresentative
+                 │ 1                          │ 1   (approvedVersionId → one of its versions)
+                 ├──── * ActivitySchedule     ├──── * SavedActivity * ──── 1 Child * ──── 1 Parent
+                 └──── * CostItem             └──── * Interest   (* ──── 1 Parent, * ──── 0..1 Child)
 
-Administrator 0..1 ──── * SportsClub, * Activity   (reviewedBy)
+Administrator 0..1 ──── * SportsClub, * ActivityVersion   (reviewedBy)
 Fund                                                (stands alone)
 AccountEmail 1 ──── 1 Parent | ClubRepresentative | Administrator   (one email, one account)
 ```
@@ -97,33 +95,38 @@ AccountEmail 1 ──── 1 Parent | ClubRepresentative | Administrator   (one
 The source of truth is the ERD agreed with the stakeholder (December 2026). Where the schema
 differs from it on purpose, the reason is in the table below or in the feature doc.
 
-| Table                    | Key points                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------- |
-| `sports`                 | Managed by administrators (seed fills an empty table), Dutch names, unique name             |
-| `sports_clubs`           | `approvalStatus` (created APPROVED), `reviewedBy`, `blockedAt`; optional contact fields     |
-| `club_representatives`   | Unique email, scrypt `passwordHash`, `mustChangePassword`; created by an administrator      |
-| `administrators`         | Unique email, scrypt `passwordHash`; created by script, no sign-up                          |
-| `activities`             | `locationType`, approval status, `reviewedBy`, `reviewNote`; CHECKs; sport/club `Restrict`  |
-| `activity_schedules`     | 1+ weekly slots (`dayOfWeek`, `"HH:mm"` times, not `TIME`); cascade with the activity       |
-| `cost_items`             | `DECIMAL(8,2)` amount, free-text type, ONE_TIME/MONTHLY/YEARLY; cascade with the activity   |
-| `parents`                | Unique email, scrypt `passwordHash`, optional `name`/`phone`, `blockedAt`                   |
-| `children`               | `birthYear` (`YEAR`) + `birthMonth`, optional `name`; cascade with the parent               |
-| `child_favourite_sports` | Primary key `(childId, sportId)`; cascade with the child and the sport                      |
-| `saved_activities`       | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity |
-| `interests`              | Parent + activity + optional child, `status`; unique per trio; cascade with all three       |
-| `funds`                  | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed     |
-| `account_emails`         | Every account's email as primary key + a link to its one account; cascade with the account  |
+| Table                    | Key points                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------- |
+| `sports`                 | Managed by administrators (seed fills an empty table), Dutch names, unique name                |
+| `sports_clubs`           | `approvalStatus` (created APPROVED), `reviewedBy`, `blockedAt`; optional contact fields        |
+| `club_representatives`   | Unique email, scrypt `passwordHash`, `mustChangePassword`; created by an administrator         |
+| `administrators`         | Unique email, scrypt `passwordHash`; created by script, no sign-up                             |
+| `activities`             | Id, club (`Restrict`), `approvedVersionId`: the stable part that others point to               |
+| `activity_versions`      | Content, `locationType`, approval status, `reviewedBy`, `reviewNote`; CHECKs; sport `Restrict` |
+| `activity_schedules`     | 1+ weekly slots (`dayOfWeek`, `"HH:mm"` times, not `TIME`); cascade with the version           |
+| `cost_items`             | `DECIMAL(8,2)` amount, free-text type, ONE_TIME/MONTHLY/YEARLY; cascade with the version       |
+| `parents`                | Unique email, scrypt `passwordHash`, optional `name`/`phone`, `blockedAt`                      |
+| `children`               | `birthYear` (`YEAR`) + `birthMonth`, optional `name`; cascade with the parent                  |
+| `child_favourite_sports` | Primary key `(childId, sportId)`; cascade with the child and the sport                         |
+| `saved_activities`       | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity    |
+| `interests`              | Parent + activity + optional child, `status`; unique per trio; cascade with all three          |
+| `funds`                  | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed        |
+| `account_emails`         | Every account's email as primary key + a link to its one account; cascade with the account     |
 
-`activities.approvedCopy` (JSON, not in the ERD) keeps the last approved content of a changed
-activity until the change is reviewed. It is one column instead of extra tables, so the ERD's
-tables stay as they are; see [admin.md](admin.md#rejecting-a-change-to-an-approved-activity).
+**Activity versions** (BPMN v3; differs from the ERD, where the content is on `activities`, so a
+rejected change can bring the approved content back): an activity's content is a version, and
+an activity has at most two, the approved one and a newer one waiting for a review. The API shows
+the newest. Approving it deletes the old version; rejecting it deletes the new one, so the approved
+version is back online. See [admin.md](admin.md#rejecting-a-change-to-an-approved-activity).
+`approvedVersionId` is `SetNull`, not `Restrict`: deleting an activity cascades to its versions,
+and MySQL would let the pointer refuse that.
 
 Delete rules, chosen on purpose:
 
-- **Cascade** where the row has no meaning without its owner: time slots, cost items, children,
-  saved activities, interests, an account's email registration.
-- **Restrict** where a delete would destroy other people's data by accident: a sport or club that
-  still has activities, a club that still has representatives.
+- **Cascade** where the row has no meaning without its owner: versions, time slots, cost items,
+  children, saved activities, interests, an account's email registration.
+- **Restrict** where a delete would destroy other people's data by accident: a sport that an
+  activity version uses, a club that still has activities, a club that still has representatives.
 
 The schema is `database/schema.prisma`; Prisma generates the SQL in `database/migrations/`. CHECK
 constraints (non-blank text, age range, time format, `startTime < endTime`, `amount >= 0`, fund

@@ -23,12 +23,20 @@ const input = {
   costItems: [],
 };
 
-// The smallest record the repository could return; only the fields the tests need matter.
+// The smallest record the repository could return (an activity with its newest version); only the
+// fields the tests need matter.
 const record = {
-  ...input,
   id: 3,
   clubId: 10,
-  sport: { id: 5, name: 'Judo' },
+  versions: [
+    {
+      ...input,
+      id: 7,
+      sport: { id: 5, name: 'Judo' },
+      approvalStatus: 'PENDING',
+      reviewNote: null,
+    },
+  ],
   club: {
     id: 10,
     name: 'Club',
@@ -37,7 +45,6 @@ const record = {
     contactPhone: '040 123 4567',
     contactEmail: 'a@b.nl',
   },
-  costItems: [],
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 } as unknown as activitiesRepository.ActivityWithRelations;

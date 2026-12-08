@@ -81,12 +81,13 @@ export async function getActivity(id: number): Promise<ActivityResponse> {
 }
 
 /**
- * True when parents may see the activity: it AND its club are approved, and the club is not
- * blocked. Keep in step with `visibleToParentsWhere` in activities.repository.ts.
+ * True when parents may see the activity: its newest version AND its club are approved, and the club
+ * is not blocked. A change that waits for a review is the newest version, so it hides the activity.
+ * Keep in step with `visibleToParentsWhere` in activities.repository.ts.
  */
 export function isVisibleToParents(activity: ActivityWithRelations): boolean {
   return (
-    activity.approvalStatus === 'APPROVED' &&
+    newestVersion(activity).approvalStatus === 'APPROVED' &&
     activity.club.approvalStatus === 'APPROVED' &&
     activity.club.blockedAt === null
   );
@@ -154,8 +155,8 @@ export async function createActivity(
 
 /**
  * Replaces the activity. It goes back to PENDING (also after NEEDS_CHANGES: this is how the club
- * sends it again): an administrator has to review the changes. The last approved version is kept,
- * so a rejected change can be undone.
+ * sends it again): an administrator has to review the changes. The changes are a new version; the
+ * last approved version is kept, so a rejected change can be undone.
  */
 export async function updateActivity(
   id: number,
@@ -227,13 +228,27 @@ async function assertSportExists(sportId: number) {
   }
 }
 
-/** Turns the database record into the API response (DTO). */
+/**
+ * The content to show: the newest version, the only one `activityInclude` loads. An activity always
+ * has one (see activities.repository.ts).
+ */
+function newestVersion(activity: ActivityWithRelations) {
+  return activity.versions[0];
+}
+
+/**
+ * Turns the database record into the API response (DTO). The content and the decision come from
+ * the newest version; the id and the dates from the activity, so they stay the same for every
+ * version.
+ */
 export function toActivityResponse(activity: ActivityWithRelations): ActivityResponse {
-  const { sport, club } = activity;
+  const { club } = activity;
+  const version = newestVersion(activity);
+  const { sport } = version;
   return {
     id: activity.id,
-    name: activity.name,
-    description: activity.description,
+    name: version.name,
+    description: version.description,
     sport: { id: sport.id, name: sport.name },
     club: {
       id: club.id,
@@ -243,25 +258,25 @@ export function toActivityResponse(activity: ActivityWithRelations): ActivityRes
       contactPhone: club.contactPhone,
       contactEmail: club.contactEmail,
     },
-    minAge: activity.minAge,
-    maxAge: activity.maxAge,
-    locationType: activity.locationType,
-    location: activity.location,
-    schedules: activity.schedules.map((slot) => ({
+    minAge: version.minAge,
+    maxAge: version.maxAge,
+    locationType: version.locationType,
+    location: version.location,
+    schedules: version.schedules.map((slot) => ({
       id: slot.id,
       dayOfWeek: slot.dayOfWeek,
       startTime: slot.startTime,
       endTime: slot.endTime,
     })),
-    costItems: activity.costItems.map((item) => ({
+    costItems: version.costItems.map((item) => ({
       id: item.id,
       type: item.type,
       // Prisma returns DECIMAL columns as Decimal objects. toFixed(2) gives an exact string.
       amount: item.amount.toFixed(2),
       frequency: item.frequency,
     })),
-    approvalStatus: activity.approvalStatus,
-    reviewNote: activity.reviewNote,
+    approvalStatus: version.approvalStatus,
+    reviewNote: version.reviewNote,
     createdAt: activity.createdAt.toISOString(),
     updatedAt: activity.updatedAt.toISOString(),
   };

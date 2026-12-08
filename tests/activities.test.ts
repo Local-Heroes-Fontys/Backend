@@ -5,6 +5,7 @@ import { app } from '../src/app';
 import { prisma } from '../src/db/prisma';
 import type { Prisma } from '../src/generated/prisma/client';
 import { createParentToken, createRepresentativeToken } from '../src/services/auth.service';
+import { insertActivity, newestVersion, setActivityStatus } from './helpers/activities';
 import { as } from './helpers/api';
 
 // These tests use the real test database (local_heroes_test), because what we want to prove
@@ -67,10 +68,7 @@ async function createActivityAs(token: string, overrides: Record<string, unknown
 /** Like an administrator approving it (written directly, see tests/admin.test.ts for the API). */
 async function createApprovedActivityAs(token: string, overrides: Record<string, unknown> = {}) {
   const created = await createActivityAs(token, overrides);
-  await prisma.activity.update({
-    where: { id: created.id },
-    data: { approvalStatus: 'APPROVED', reviewedAt: new Date() },
-  });
+  await setActivityStatus(created.id, 'APPROVED');
   // Read back, because the approval also changes `updatedAt`.
   const res = await as(parentToken).get(`/api/activities/${created.id}`);
   expect(res.body.approvalStatus).toBe('APPROVED');
@@ -86,6 +84,7 @@ beforeEach(async () => {
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
   await prisma.activitySchedule.deleteMany();
+  await prisma.activityVersion.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();
@@ -131,7 +130,9 @@ describe('POST /api/activities', () => {
       { id: expect.any(Number), type: 'Contributie', amount: '15.50', frequency: 'MONTHLY' },
       { id: expect.any(Number), type: 'Inschrijfgeld', amount: '25.00', frequency: 'ONE_TIME' },
     ]);
-    expect(await prisma.costItem.count({ where: { activityId: created.id } })).toBe(2);
+    expect(
+      await prisma.costItem.count({ where: { activityVersion: { activityId: created.id } } }),
+    ).toBe(2);
   });
 
   it('sorts the time slots from Monday to Sunday, then by start time', async () => {
@@ -312,10 +313,7 @@ describe('GET /api/activities', () => {
     await createApprovedActivityAs(ownToken, { name: 'Goedgekeurd' });
     await createActivityAs(ownToken, { name: 'Wacht op beoordeling' });
     const rejected = await createActivityAs(ownToken, { name: 'Afgewezen' });
-    await prisma.activity.update({
-      where: { id: rejected.id },
-      data: { approvalStatus: 'REJECTED', reviewedAt: new Date() },
-    });
+    await setActivityStatus(rejected.id, 'REJECTED');
     const pendingClub = await createClubWithRepresentative('PendingClub');
     await prisma.sportsClub.update({
       where: { id: pendingClub.club.id },
@@ -324,10 +322,7 @@ describe('GET /api/activities', () => {
     const ofPendingClub = await createActivityAs(pendingClub.token, {
       name: 'Van een club in beoordeling',
     });
-    await prisma.activity.update({
-      where: { id: ofPendingClub.id },
-      data: { approvalStatus: 'APPROVED', reviewedAt: new Date() },
-    });
+    await setActivityStatus(ofPendingClub.id, 'APPROVED');
 
     const res = await as(parentToken).get('/api/activities');
 
@@ -520,20 +515,19 @@ describe('GET /api/activities/:id', () => {
 describe('database constraints', () => {
   // The API already validates these, but the database must also refuse bad data that bypasses
   // the API (seeds, manual SQL). We write with Prisma directly to skip the validator.
-  async function insertActivity(overrides: Partial<Prisma.ActivityUncheckedCreateInput>) {
+  async function insertWithVersion(
+    overrides: Partial<Prisma.ActivityVersionUncheckedCreateWithoutActivityInput>,
+  ) {
     const club = await prisma.sportsClub.findFirstOrThrow();
-    return prisma.activity.create({
-      data: {
-        name: 'Voetbaltraining',
-        description: 'Training direct in de database.',
-        sportId,
-        clubId: club.id,
-        minAge: 8,
-        maxAge: 10,
-        locationType: 'OUTDOOR',
-        location: 'Sportpark',
-        ...overrides,
-      },
+    return insertActivity(club.id, {
+      name: 'Voetbaltraining',
+      description: 'Training direct in de database.',
+      sportId,
+      minAge: 8,
+      maxAge: 10,
+      locationType: 'OUTDOOR',
+      location: 'Sportpark',
+      ...overrides,
     });
   }
 
@@ -541,19 +535,21 @@ describe('database constraints', () => {
     ['minAge greater than maxAge', { minAge: 12, maxAge: 8 }],
     ['a blank name', { name: '   ' }],
   ])('rejects %s', async (_case, overrides) => {
-    await expect(insertActivity(overrides)).rejects.toThrow();
+    await expect(insertWithVersion(overrides)).rejects.toThrow();
+    // The activity and its version are one write, so neither is left behind.
     expect(await prisma.activity.count()).toBe(0);
+    expect(await prisma.activityVersion.count()).toBe(0);
   });
 
   it.each([
     ['an invalid time', '9:00', '18:30'],
     ['endTime before startTime', '18:00', '17:00'],
   ])('rejects a time slot with %s', async (_case, startTime, endTime) => {
-    const activity = await insertActivity({});
+    const { versionId } = await insertWithVersion({});
 
     await expect(
       prisma.activitySchedule.create({
-        data: { activityId: activity.id, dayOfWeek: 'MONDAY', startTime, endTime },
+        data: { activityVersionId: versionId, dayOfWeek: 'MONDAY', startTime, endTime },
       }),
     ).rejects.toThrow();
     expect(await prisma.activitySchedule.count()).toBe(0);
@@ -563,12 +559,12 @@ describe('database constraints', () => {
     ['a negative amount', { amount: '-1.00' }],
     ['a blank type', { type: '   ' }],
   ])('rejects a cost item with %s', async (_case, overrides) => {
-    const activity = await insertActivity({});
+    const { versionId } = await insertWithVersion({});
 
     await expect(
       prisma.costItem.create({
         data: {
-          activityId: activity.id,
+          activityVersionId: versionId,
           type: 'Overig',
           amount: '1.00',
           frequency: 'ONE_TIME',
@@ -623,7 +619,8 @@ describe('PUT /api/activities/:id', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.approvalStatus).toBe('PENDING');
-    expect(await prisma.activity.findUniqueOrThrow({ where: { id: created.id } })).toMatchObject({
+    expect(await newestVersion(created.id)).toMatchObject({
+      name: 'Nieuwe naam',
       approvalStatus: 'PENDING',
       reviewedAt: null,
       reviewedById: null,
@@ -659,8 +656,13 @@ describe('PUT /api/activities/:id', () => {
 });
 
 describe('DELETE /api/activities/:id', () => {
-  it('deletes the activity, its time slots and its cost items', async () => {
-    const created = await createActivityAs(ownToken);
+  it('deletes the activity, its versions, time slots and cost items', async () => {
+    // Two versions: the approved one and a change that waits for a review.
+    const created = await createApprovedActivityAs(ownToken);
+    await as(ownToken)
+      .put(`/api/activities/${created.id}`)
+      .send(validBody({ name: 'Nieuw' }));
+    expect(await prisma.activityVersion.count()).toBe(2);
 
     const res = await request(app)
       .delete(`/api/activities/${created.id}`)
@@ -668,6 +670,7 @@ describe('DELETE /api/activities/:id', () => {
 
     expect(res.status).toBe(204);
     expect(await prisma.activity.count()).toBe(0);
+    expect(await prisma.activityVersion.count()).toBe(0);
     expect(await prisma.activitySchedule.count()).toBe(0);
     expect(await prisma.costItem.count()).toBe(0);
   });

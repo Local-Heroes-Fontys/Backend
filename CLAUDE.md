@@ -73,11 +73,12 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
     See `docs/auth.md#one-email-one-account`.
   - Administrators manage the sports (`/api/admin/sports`; a sport in use can't be deleted). The
     seed only fills an empty sports table. See `docs/activities.md#managing-sports-administrators`.
-- **In review (`feature/activity-restore-on-reject`):**
-  - BPMN v3: editing an `APPROVED` activity keeps a copy of its last approved version (one JSON
-    column, `activities.approvedCopy`, no new tables); rejecting the change restores it as
-    `APPROVED`, approving the change removes it. See
-    `docs/admin.md#rejecting-a-change-to-an-approved-activity`.
+- **In review (`feature/restore-approved-activity`):**
+  - BPMN v3: an activity's content lives in versions (`activity_versions`, with the time slots and
+    cost items; `activities.approvedVersionId` points to the approved one). Editing an `APPROVED`
+    activity adds a new `PENDING` version and keeps the approved one; rejecting the change deletes
+    it (the approved version is back online), approving it deletes the old version. At most two
+    versions per activity. See `docs/admin.md#rejecting-a-change-to-an-approved-activity`.
 - **Not built yet (known gaps):**
   - No rate limiting on the login endpoints; no logout/token revocation; no forgotten-password
     flow (needs email).

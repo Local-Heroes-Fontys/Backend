@@ -5,6 +5,7 @@ import { app } from '../src/app';
 import { prisma } from '../src/db/prisma';
 import { createAdministratorToken, createRepresentativeToken } from '../src/services/auth.service';
 import { verifyPassword } from '../src/services/password.service';
+import { insertActivity } from './helpers/activities';
 import { as } from './helpers/api';
 
 // Tests for clubs and their representatives:
@@ -77,6 +78,7 @@ beforeEach(async () => {
   // Start every test with empty tables. Children first, because of the foreign keys.
   await prisma.costItem.deleteMany();
   await prisma.activitySchedule.deleteMany();
+  await prisma.activityVersion.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();
@@ -459,19 +461,16 @@ describe('GET /api/me/club/activities', () => {
     const other = await createClub({ name: 'Andere club' }, { email: 'andere@club.nl' });
     const sport = await prisma.sport.create({ data: { name: 'Voetbal' } });
     const activity = (clubId: number, name: string, approvalStatus: 'PENDING' | 'APPROVED') =>
-      prisma.activity.create({
-        data: {
-          name,
-          description: 'Wekelijkse training voor kinderen.',
-          sportId: sport.id,
-          clubId,
-          minAge: 6,
-          maxAge: 12,
-          locationType: 'OUTDOOR',
-          location: 'Sportpark',
-          approvalStatus,
-          reviewedAt: approvalStatus === 'APPROVED' ? new Date() : null,
-        },
+      insertActivity(clubId, {
+        name,
+        description: 'Wekelijkse training voor kinderen.',
+        sportId: sport.id,
+        minAge: 6,
+        maxAge: 12,
+        locationType: 'OUTDOOR',
+        location: 'Sportpark',
+        approvalStatus,
+        reviewedAt: approvalStatus === 'APPROVED' ? new Date() : null,
       });
     await activity(club.id, 'Goedgekeurd', 'APPROVED');
     await activity(club.id, 'In beoordeling', 'PENDING');

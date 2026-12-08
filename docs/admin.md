@@ -25,8 +25,9 @@ in `activities.repository.ts`).
 
 When a club representative changes an activity (`PUT /api/activities/:id`), it goes back to
 `PENDING`, because the new content has not been reviewed: it is hidden until an administrator
-approves it again. If the activity was `APPROVED`, its last approved version is kept, so a rejected
-change can be undone (see [Rejecting a change](#rejecting-a-change-to-an-approved-activity)).
+approves it again. The change is a new version of the activity: if the activity was `APPROVED`, the
+approved version is kept, so a rejected change can be undone (see
+[Rejecting a change](#rejecting-a-change-to-an-approved-activity)).
 
 **The club's approval status is kept but not used in the normal flow.** Clubs are created
 `APPROVED` and nothing sends a club back to `PENDING`. The column and
@@ -36,18 +37,21 @@ a club offline, blocking is the intended tool.
 ## The data
 
 ```text
-Administrator 0..1 ──── * SportsClub   (reviewedById)
-Administrator 0..1 ──── * Activity     (reviewedById, reviewNote)
+Administrator 0..1 ──── * SportsClub        (reviewedById)
+Administrator 0..1 ──── * ActivityVersion   (reviewedById, reviewNote)
 ```
 
-| Table / column                      | Notes                                                                      |
-| ----------------------------------- | -------------------------------------------------------------------------- |
-| `administrators`                    | `name`, unique `email`, `passwordHash` (scrypt, the same as other users)   |
-| `approvalStatus` (clubs/activities) | `PENDING`, `APPROVED`, `REJECTED`; activities also `NEEDS_CHANGES`         |
-| `reviewNote` (activities)           | The note to the club; see "Needs changes" below                            |
-| `reviewedById`                      | The ERD's `approved_by`: who made the last decision, approve **or** reject |
-| `reviewedAt`                        | When that decision was made                                                |
-| `approvedCopy` (activities)         | The last approved content of a changed activity, while the change waits    |
+An activity's decision is stored on its versions (see
+[activities.md](activities.md#the-data)): each version gets its own.
+
+| Table / column                               | Notes                                                                      |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| `administrators`                             | `name`, unique `email`, `passwordHash` (scrypt, the same as other users)   |
+| `approvalStatus` (clubs / activity versions) | `PENDING`, `APPROVED`, `REJECTED`; activities also `NEEDS_CHANGES`         |
+| `reviewNote` (activity versions)             | The note to the club; see "Needs changes" below                            |
+| `reviewedById`                               | The ERD's `approved_by`: who made the last decision, approve **or** reject |
+| `reviewedAt`                                 | The ERD's `approved_at`: when that decision was made                       |
+| `approvedVersionId` (activities)             | The version an administrator approved last; `NULL` until there is one      |
 
 `reviewedById` and `reviewedAt` are `NULL` while something is `PENDING` (a CHECK constraint refuses a
 pending row with a `reviewedAt`). Deleting an administrator keeps their decisions; only
@@ -137,39 +141,36 @@ list too.
 
 `NEEDS_CHANGES` is refused for clubs (`400`; also a CHECK constraint): club details are not reviewed.
 The database also refuses `NEEDS_CHANGES` without a note, and a note on a `PENDING` or `APPROVED`
-activity (`*_bpmn_v3_children_contact_review`).
+activity version (CHECK constraints, moved to `activity_versions` in `*_add_activity_versions`).
 
 ### Rejecting a change to an approved activity
 
-BPMN v3: a rejected change must not take a good activity offline. When a club edits an `APPROVED`
-activity, its approved content (fields, time slots and cost items) is first copied to the
-activity's `approvedCopy` column (JSON). The activity itself is `PENDING` with the new content,
-hidden from parents as before. Then the administrator decides:
+BPMN v3: a rejected change must not take a good activity offline. An activity's content lives in
+versions (`activity_versions`, each with its own time slots and cost items). When a club edits an
+`APPROVED` activity, the change is saved as a **new** `PENDING` version and the approved version
+stays (`activities.approvedVersionId` points to it). The API shows the newest version, so the
+activity is `PENDING` with the new content, hidden from parents as before. Then the administrator
+decides about the new version:
 
-| Decision        | Result                                                                        |
-| --------------- | ----------------------------------------------------------------------------- |
-| `APPROVED`      | The new content goes online; the copy is removed.                             |
-| `REJECTED`      | The copy is put back and the activity is `APPROVED` again, parents see it.    |
-| `NEEDS_CHANGES` | The copy is kept; the club edits again, and the final decision follows above. |
+| Decision        | Result                                                                                |
+| --------------- | ------------------------------------------------------------------------------------- |
+| `APPROVED`      | The new version goes online and becomes the approved one; the old version is deleted. |
+| `REJECTED`      | The new version is deleted; the approved version is the newest again, parents see it. |
+| `NEEDS_CHANGES` | Both are kept; the club edits again, and the final decision follows above.            |
 
-- The response to a rejection therefore shows `"approvalStatus": "APPROVED"` with the old content.
-  A `reviewNote` sent with that rejection is not kept: an approved activity has no note (CHECK
-  constraint). The club sees its old version is back online.
-- Only the **last approved** version is kept: when the club edits several times before the
-  review, the copy from the first edit stays.
-- A new activity that was never approved has no copy: rejecting it gives `REJECTED`, as before.
-- An activity that an administrator sends back (`NEEDS_CHANGES` or `REJECTED`) while it is
-  `APPROVED`, without a change from the club, gets no copy: the administrator chose to take it offline.
-- **One column, not extra tables:** the ERD's tables stay as they are. The copy has the shape of
-  the request body (amounts as strings like `"20.00"`, so they stay exact) and is never sent to
-  the client. A CHECK constraint refuses a copy on an `APPROVED` activity
-  (`*_keep_approved_activity_copy`).
+- The response to a rejection therefore shows `"approvalStatus": "APPROVED"` with the old content
+  and the old decision. The rejected version is deleted with its `reviewNote`: the club sees its
+  old version is back online.
+- An activity has **at most two** versions: when the club edits several times before the review,
+  each edit replaces the waiting version, and the approved one stays.
+- A new activity that was never approved has only one version: rejecting it gives `REJECTED`, as
+  before.
+- An administrator who rejects or sends back the approved version itself (no change from the club
+  is waiting) takes the activity offline: `approvedVersionId` becomes `NULL`.
 - Editing and reviewing lock the activity's row (`SELECT ... FOR UPDATE`), so two requests at the
-  same time can't both make or both restore the copy. Deleting the activity deletes its copy with
-  it.
-- **Not handled:** a sport that only a copy still uses can be deleted (the foreign key can't look
-  inside JSON). Rejecting that change afterwards then fails with a `500`. Rare: the club must have
-  changed the sport and an administrator must delete the old sport before the review.
+  same time can't leave two waiting versions. Deleting the activity deletes all its versions.
+- A sport that any version uses, also the approved one behind a waiting change, can't be deleted
+  (foreign key, `409`).
 
 ## Blocking
 
