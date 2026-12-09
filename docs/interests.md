@@ -86,8 +86,8 @@ Response `201`, the parent's view (also the shape of the parent's list):
 ### GET /api/me/interests
 
 `{ "data": [...] }`, newest first. Only for activities parents may see: an activity that is being
-reviewed again (the club changed it) is left out until it is approved. The club still sees the
-interest.
+reviewed again (the club changed it) is left out until the administrator decides. After a
+rejected change it comes back with the approved version. The club still sees the interest.
 
 ### DELETE /api/me/interests/:id
 

@@ -13,7 +13,7 @@ import type {
   CreateInterestInput,
   ListClubInterestsQuery,
 } from '../validators/interests.validator';
-import { isVisibleToParents, toActivityResponse } from './activities.service';
+import { isVisibleToParents, toPublicActivityResponse } from './activities.service';
 import { childAge, toChildResponse } from './children.service';
 
 // A parent shows interest in an activity; the club of that activity sees it and follows up.
@@ -109,7 +109,7 @@ function toParentInterestResponse(interest: ParentInterestRecord): ParentInteres
     id: interest.id,
     status: interest.status,
     createdAt: interest.createdAt.toISOString(),
-    activity: toActivityResponse(interest.activity),
+    activity: toPublicActivityResponse(interest.activity),
     child: child && toChildResponse(child),
   };
 }

@@ -115,9 +115,10 @@ differs from it on purpose, the reason is in the table below or in the feature d
 
 **Activity versions** (BPMN v3; differs from the ERD, where the content is on `activities`, so a
 rejected change can bring the approved content back): an activity's content is a version, and
-an activity has at most two, the approved one and a newer one waiting for a review. The API shows
-the newest. Approving it deletes the old version; rejecting it deletes the new one, so the approved
-version is back online. See [admin.md](admin.md#rejecting-a-change-to-an-approved-activity).
+an activity has at most two, the approved one and a newer one from the club. The club and the
+administrator see the newest, parents the approved one. Approving the newer one deletes the old
+version; rejecting it keeps it as `REJECTED` with the note, and parents see the approved version
+again. See [admin.md](admin.md#rejecting-a-change-to-an-approved-activity).
 `approvedVersionId` is `SetNull`, not `Restrict`: deleting an activity cascades to its versions,
 and MySQL would let the pointer refuse that.
 

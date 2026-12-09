@@ -136,8 +136,8 @@ Response (the `activity` has the same shape as in `GET /api/activities`, see
 `GET .../saved-activities` returns `{ "data": [...] }` with items in this shape, newest `savedAt`
 first (ties by activity id). Only activities parents may see are listed: when a club changes a saved
 activity, it goes back to `PENDING` and disappears from the list until an administrator approves
-the change, or rejects it (the last approved version then comes back). The saved entry itself
-stays, so it comes back then.
+the change, or rejects it (parents then see the last approved version again). The saved entry
+itself stays, so it comes back then.
 
 `DELETE .../saved-activities/:activityId` gives `204`, or
 `404 This activity is not saved for this child`.

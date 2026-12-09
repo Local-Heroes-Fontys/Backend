@@ -36,9 +36,9 @@ Activity.approvedVersionId ──── 0..1 ActivityVersion   (the approved one
 | `cost_items`         | `amount` is `DECIMAL(8,2)`, `type` is free text. Cascade with the version.         |
 
 **Versions.** What a club fills in is saved as a version of the activity. An activity has at most
-two: the approved one, and a newer one that waits for a review. The API always shows the newest;
-parents see an activity only when its newest version is approved. This is how a rejected change
-can bring the approved version back (see
+two: the approved one, and a newer one from the club (waiting for a review, sent back or rejected).
+The club and the administrator see the newest; parents see the approved one, and nothing while a
+change waits for a review. This is how a rejected change keeps the approved version online (see
 [admin.md](admin.md#rejecting-a-change-to-an-approved-activity)). Saved activities and interests
 point to the activity, not a version, so they are kept through every change.
 
@@ -276,11 +276,13 @@ so time slots and cost items are **replaced**, not merged:
 
 - The response has only the time slots and cost items in your request, with new ids.
 - To keep one, include it again. To remove all cost items (free activity), send `"costItems": []`.
-- A version that was still waiting for a review is deleted. The approved version stays until the
-  administrator decides (see [admin.md](admin.md#rejecting-a-change-to-an-approved-activity)).
+- A version that was still waiting for a review (or was sent back or rejected) is deleted. The
+  approved version stays until the administrator decides (see
+  [admin.md](admin.md#rejecting-a-change-to-an-approved-activity)).
 
 This happens in one transaction, so if anything fails, nothing changes. Response `200` with the
-updated activity. A representative of another club gets `403`.
+updated activity; its `updatedAt` is the time of this change. A representative of another club gets
+`403`.
 
 ### DELETE /api/activities/:id
 
@@ -321,12 +323,14 @@ Two kinds of tests:
   `PENDING`, `NEEDS_CHANGES` and `REJECTED` ones, which the public endpoints hide.
 - **Clubs and representatives** are described in [clubs.md](clubs.md).
 - **Reviewing.** New and changed activities are `PENDING`. The public endpoints only show
-  activities that are `APPROVED` and whose club is `APPROVED` too; anything else is a `404`.
+  activities with an approved version, no change waiting for a review, and a club that is
+  `APPROVED` too; anything else is a `404`.
   Administrators approve, reject or send them back with a note (`NEEDS_CHANGES`), see
   [admin.md](admin.md). `reviewNote` in the response is that note (`null` otherwise); the club
   sees it in `GET /api/me/club/activities`. Editing the activity sends it back to `PENDING` and
   clears the note. Editing an `APPROVED` activity keeps its approved version; if the change is
-  rejected, that version comes back online, and if it is approved, the old version is deleted (see
+  rejected, parents see that version again (the club sees `REJECTED` and the note), and if it is
+  approved, the old version is deleted (see
   [admin.md](admin.md#rejecting-a-change-to-an-approved-activity)).
 - **Free activity** = an empty `costItems` list.
 - **One or more weekly time slots** per activity, each within one day (`startTime` before `endTime`).

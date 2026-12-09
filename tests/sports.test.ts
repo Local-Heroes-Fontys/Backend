@@ -15,8 +15,9 @@ import { as } from './helpers/api';
 // - everyone can read them (GET /api/sports), sorted by name
 // - only administrators add, rename and remove them (/api/admin/sports): 401/403 for others
 // - names are unique (409), blank or too short names give 400, unknown ids 404
-// - a sport that activities use can't be deleted (409); deleting an unused sport removes it from
-//   children's favourites; a new name shows up everywhere at once
+// - a sport that activities use can't be deleted (409), also when only the approved version behind
+//   a change uses it; deleting an unused sport removes it from children's favourites; a new name
+//   shows up everywhere at once
 //
 // Uses the real test database (local_heroes_test). The tables are emptied before each test.
 
@@ -227,6 +228,33 @@ describe('DELETE /api/admin/sports/:id', () => {
       'This sport is used by activities. Change or delete those activities first.',
     );
     expect(await prisma.sport.count()).toBe(1);
+  });
+
+  it('returns 409 for a sport that only the approved version behind a change uses', async () => {
+    const voetbal = await createSport('Voetbal');
+    const hockey = await createSport('Hockey');
+    const { id } = await createActivity(voetbal.id);
+    // The club moves the activity to another sport. Until that change is approved, parents still
+    // see the approved version, which uses Voetbal.
+    const edit = await as(representativeToken)
+      .put(`/api/activities/${id}`)
+      .send({
+        name: 'Training',
+        description: 'Training voor beginners.',
+        sportId: hockey.id,
+        minAge: 6,
+        maxAge: 10,
+        locationType: 'OUTDOOR',
+        location: 'Veld 1',
+        schedules: [{ dayOfWeek: 'MONDAY', startTime: '17:00', endTime: '18:00' }],
+        costItems: [],
+      });
+    expect(edit.status).toBe(200);
+
+    const res = await as(adminToken).delete(`/api/admin/sports/${voetbal.id}`);
+
+    expect(res.status).toBe(409);
+    expect(await prisma.sport.count()).toBe(2);
   });
 
   it('returns 404 for an unknown sport', async () => {

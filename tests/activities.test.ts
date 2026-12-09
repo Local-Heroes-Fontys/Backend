@@ -609,6 +609,21 @@ describe('PUT /api/activities/:id', () => {
     expect(await prisma.costItem.count()).toBe(1);
   });
 
+  it('changes updatedAt, which the admin list shows as the date of the last change', async () => {
+    const created = await createActivityAs(ownToken);
+    // An old date, so the test doesn't depend on the clock moving between two requests.
+    const before = new Date('2026-01-01T00:00:00.000Z');
+    await prisma.activity.update({ where: { id: created.id }, data: { updatedAt: before } });
+
+    const res = await as(ownToken)
+      .put(`/api/activities/${created.id}`)
+      .send(validBody({ name: 'Nieuwe naam' }));
+
+    expect(res.status).toBe(200);
+    expect(new Date(res.body.updatedAt).getTime()).toBeGreaterThan(before.getTime());
+    expect(res.body.createdAt).toBe(created.createdAt);
+  });
+
   it('sends an approved activity back to PENDING, so the changes are reviewed', async () => {
     const created = await createApprovedActivityAs(ownToken);
 

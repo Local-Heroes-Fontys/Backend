@@ -76,9 +76,13 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
 - **In review (`feature/restore-approved-activity`):**
   - BPMN v3: an activity's content lives in versions (`activity_versions`, with the time slots and
     cost items; `activities.approvedVersionId` points to the approved one). Editing an `APPROVED`
-    activity adds a new `PENDING` version and keeps the approved one; rejecting the change deletes
-    it (the approved version is back online), approving it deletes the old version. At most two
-    versions per activity. See `docs/admin.md#rejecting-a-change-to-an-approved-activity`.
+    activity adds a new `PENDING` version and keeps the approved one; rejecting the change keeps it
+    as `REJECTED` with the note for the club (parents see the approved version again), approving it
+    deletes the old version. At most two versions per activity. The club and the administrator see
+    the newest version, parents the approved one. See
+    `docs/admin.md#rejecting-a-change-to-an-approved-activity`.
+  - Reviewing an activity needs the `updatedAt` the administrator saw (`409` when the club changed
+    it since then), and every edit or decision sets `updatedAt`.
 - **Not built yet (known gaps):**
   - No rate limiting on the login endpoints; no logout/token revocation; no forgotten-password
     flow (needs email).

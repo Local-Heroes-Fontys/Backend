@@ -54,7 +54,7 @@ temporary password gets `403` everywhere except `/auth/me` and `/auth/password`.
 | PUT    | `/admin/clubs/:id/blocked`                                          | administrator               | 200       | [admin](admin.md)                                          |
 | GET    | `/admin/activities?approvalStatus&sportId&clubId&age&page&pageSize` | administrator               | 200       | [admin](admin.md)                                          |
 | GET    | `/admin/activities/:id`                                             | administrator               | 200       | [admin](admin.md)                                          |
-| PUT    | `/admin/activities/:id/approval-status`                             | administrator               | 200       | [admin](admin.md)                                          |
+| PUT    | `/admin/activities/:id/approval-status` (409 when it changed)       | administrator               | 200       | [admin](admin.md)                                          |
 | GET    | `/admin/parents?email&blocked&page&pageSize`                        | administrator               | 200       | [admin](admin.md)                                          |
 | PUT    | `/admin/parents/:id/blocked`                                        | administrator               | 200       | [admin](admin.md)                                          |
 | POST   | `/admin/funds`                                                      | administrator               | 201       | [funds](funds.md)                                          |

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Local Heroes – Activities",
-    "description": "Requests for the Activity feature (see docs/activities.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Log in with `POST /api/auth/login` (`vertegenwoordiger@demo-club.nl`, password `demo-wachtwoord`, see the auth collection) and paste the `token` into `token`. Locally `npm run token:dev -- vertegenwoordiger@demo-club.nl` works too.\n\nWithout a token `GET /activities` is only a preview (2 activities) and the details give 401; with any token you see everything.\n\nRun the requests from top to bottom: \"Create activity\" saves the new id in `activityId`, which the later requests use.",
+    "description": "Requests for the Activity feature (see docs/activities.md).\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Log in with `POST /api/auth/login` (`vertegenwoordiger@demo-club.nl`, password `demo-wachtwoord`, see the auth collection) and paste the `token` into `token`. Locally `npm run token:dev -- vertegenwoordiger@demo-club.nl` works too.\n\nWithout a token `GET /activities` is only a preview (2 activities) and the details give 401; with any token you see everything.\n\nRun the requests from top to bottom: \"Create activity\" saves the new id in `activityId` and its `updatedAt` in `activityUpdatedAt`, which the later requests use. An administrator's decision must send the `updatedAt` it saw (`409` when the activity changed since then); every response with the activity updates the variable.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -20,6 +20,10 @@
     {
       "key": "activityId",
       "value": "1"
+    },
+    {
+      "key": "activityUpdatedAt",
+      "value": ""
     },
     {
       "key": "adminToken",
@@ -98,6 +102,7 @@
                 "exec": [
                   "pm.test('Status is 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('activityId', pm.response.json().id);",
+                  "pm.collectionVariables.set('activityUpdatedAt', pm.response.json().updatedAt);",
                   "pm.test('Has 3 cost items', () => pm.expect(pm.response.json().costItems).to.have.length(3));"
                 ]
               }
@@ -366,7 +371,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Cost items were replaced', () => pm.expect(pm.response.json().costItems).to.have.length(1));"
+                  "pm.test('Cost items were replaced', () => pm.expect(pm.response.json().costItems).to.have.length(1));",
+                  "if (pm.response.code === 200 || pm.response.code === 201) pm.collectionVariables.set('activityUpdatedAt', pm.response.json().updatedAt);"
                 ]
               }
             }
@@ -523,7 +529,8 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Needs changes', () => pm.expect(pm.response.json().approvalStatus).to.eql('NEEDS_CHANGES'));"
+                  "pm.test('Needs changes', () => pm.expect(pm.response.json().approvalStatus).to.eql('NEEDS_CHANGES'));",
+                  "if (pm.response.code === 200 || pm.response.code === 201) pm.collectionVariables.set('activityUpdatedAt', pm.response.json().updatedAt);"
                 ]
               }
             }
@@ -553,7 +560,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"approvalStatus\": \"NEEDS_CHANGES\",\n  \"reviewNote\": \"Vul ook de kosten voor kleding in.\"\n}",
+              "raw": "{\n  \"approvalStatus\": \"NEEDS_CHANGES\",\n  \"reviewNote\": \"Vul ook de kosten voor kleding in.\",\n  \"updatedAt\": \"{{activityUpdatedAt}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -599,7 +606,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"approvalStatus\": \"NEEDS_CHANGES\"\n}",
+              "raw": "{\n  \"approvalStatus\": \"NEEDS_CHANGES\",\n  \"updatedAt\": \"{{activityUpdatedAt}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -652,7 +659,10 @@
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200 || pm.response.code === 201) pm.collectionVariables.set('activityUpdatedAt', pm.response.json().updatedAt);"
+                ]
               }
             }
           ],
@@ -681,7 +691,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"approvalStatus\": \"REJECTED\",\n  \"reviewNote\": \"Dit is geen sportactiviteit.\"\n}",
+              "raw": "{\n  \"approvalStatus\": \"REJECTED\",\n  \"reviewNote\": \"Dit is geen sportactiviteit.\",\n  \"updatedAt\": \"{{activityUpdatedAt}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -691,13 +701,13 @@
           }
         },
         {
-          "name": "Approve (no note)",
+          "name": "Decide about an activity that changed since (409)",
           "event": [
             {
               "listen": "test",
               "script": {
                 "type": "text/javascript",
-                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+                "exec": ["pm.test('Status is 409', () => pm.response.to.have.status(409));"]
               }
             }
           ],
@@ -726,7 +736,56 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"approvalStatus\": \"APPROVED\"\n}",
+              "raw": "{\n  \"approvalStatus\": \"APPROVED\",\n  \"updatedAt\": \"2026-01-01T00:00:00.000Z\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The updatedAt is not the activity's current one, as if the club edited the activity after the administrator opened it. Nothing is decided; reload the activity and decide again."
+          }
+        },
+        {
+          "name": "Approve (no note)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200 || pm.response.code === 201) pm.collectionVariables.set('activityUpdatedAt', pm.response.json().updatedAt);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/admin/activities/{{activityId}}/approval-status",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "activities", "{{activityId}}", "approval-status"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approvalStatus\": \"APPROVED\",\n  \"updatedAt\": \"{{activityUpdatedAt}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

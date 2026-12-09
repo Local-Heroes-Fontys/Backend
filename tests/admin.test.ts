@@ -35,35 +35,50 @@ async function createClub(name: string, approvalStatus: 'PENDING' | 'APPROVED' =
   return { club, token: createRepresentativeToken(club.representatives[0]!.id) };
 }
 
+function activityBody(name = 'Voetbaltraining O10') {
+  return {
+    name,
+    description: 'Wekelijkse training voor kinderen tot 10 jaar.',
+    sportId,
+    minAge: 8,
+    maxAge: 10,
+    locationType: 'OUTDOOR',
+    location: 'Sportpark Eindhoven Noord',
+    schedules: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:30' }],
+    costItems: [],
+  };
+}
+
 async function createActivity(clubToken: string, name = 'Voetbaltraining O10') {
   const res = await request(app)
     .post('/api/activities')
     .set('Authorization', `Bearer ${clubToken}`)
-    .send({
-      name,
-      description: 'Wekelijkse training voor kinderen tot 10 jaar.',
-      sportId,
-      minAge: 8,
-      maxAge: 10,
-      locationType: 'OUTDOOR',
-      location: 'Sportpark Eindhoven Noord',
-      schedules: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:30' }],
-      costItems: [],
-    });
+    .send(activityBody(name));
   expect(res.status).toBe(201);
   return res.body as { id: number; name: string; approvalStatus: string };
 }
 
-function review(
+// The admin page sends the activity's `updatedAt` it showed with every decision. The tests send the
+// current one (as if the administrator just opened the activity), unless a test says otherwise.
+async function shownUpdatedAt(id: number) {
+  const activity = await prisma.activity.findUnique({ where: { id }, select: { updatedAt: true } });
+  return (activity?.updatedAt ?? new Date()).toISOString();
+}
+
+async function review(
   type: 'clubs' | 'activities',
   id: number,
   approvalStatus: string,
   token = adminToken,
 ) {
+  const body =
+    type === 'activities'
+      ? { approvalStatus, updatedAt: await shownUpdatedAt(id) }
+      : { approvalStatus };
   return request(app)
     .put(`/api/admin/${type}/${id}/approval-status`)
     .set('Authorization', `Bearer ${token}`)
-    .send({ approvalStatus });
+    .send(body);
 }
 
 function adminGet(url: string, token = adminToken) {
@@ -291,11 +306,57 @@ describe('reviewing activities', () => {
 
     expect(res.status).toBe(404);
   });
+
+  it('returns 409 when the club changed the activity after the administrator opened it', async () => {
+    const { token } = await createClub('Club', 'APPROVED');
+    const activity = await createActivity(token);
+    // An old date, so the test doesn't depend on the clock moving between two requests.
+    await prisma.activity.update({
+      where: { id: activity.id },
+      data: { updatedAt: new Date('2026-01-01T00:00:00.000Z') },
+    });
+    const opened = await adminGet(`/api/admin/activities/${activity.id}`);
+    await as(token).put(`/api/activities/${activity.id}`).send(activityBody('Gewijzigd'));
+
+    const res = await as(adminToken)
+      .put(`/api/admin/activities/${activity.id}/approval-status`)
+      .send({ approvalStatus: 'APPROVED', updatedAt: opened.body.updatedAt });
+
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toBe(
+      'The activity has changed since you opened it. Reload it and decide again',
+    );
+    // Nothing was decided: the club's change still waits, and parents don't see it.
+    expect(await newestVersion(activity.id)).toMatchObject({
+      name: 'Gewijzigd',
+      approvalStatus: 'PENDING',
+      reviewedAt: null,
+    });
+    expect((await as(parentToken).get(`/api/activities/${activity.id}`)).status).toBe(404);
+  });
+
+  it.each([
+    ['without updatedAt', {}],
+    ['with an updatedAt that is not a date', { updatedAt: 'gisteren' }],
+  ])('returns 400 %s, and decides nothing', async (_case, extra) => {
+    const { token } = await createClub('Club', 'APPROVED');
+    const activity = await createActivity(token);
+
+    const res = await as(adminToken)
+      .put(`/api/admin/activities/${activity.id}/approval-status`)
+      .send({ approvalStatus: 'APPROVED', ...extra });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error.details[0].field).toBe('updatedAt');
+    expect((await newestVersion(activity.id)).approvalStatus).toBe('PENDING');
+  });
 });
 
 describe('activity needs changes', () => {
-  function decide(id: number, body: object) {
-    return as(adminToken).put(`/api/admin/activities/${id}/approval-status`).send(body);
+  async function decide(id: number, body: object) {
+    return as(adminToken)
+      .put(`/api/admin/activities/${id}/approval-status`)
+      .send({ updatedAt: await shownUpdatedAt(id), ...body });
   }
 
   async function pendingActivity() {
@@ -465,8 +526,10 @@ describe('changing an approved activity', () => {
     return as(token).put(`/api/activities/${id}`).send(body);
   }
 
-  function decide(id: number, body: object) {
-    return as(adminToken).put(`/api/admin/activities/${id}/approval-status`).send(body);
+  async function decide(id: number, body: object) {
+    return as(adminToken)
+      .put(`/api/admin/activities/${id}/approval-status`)
+      .send({ updatedAt: await shownUpdatedAt(id), ...body });
   }
 
   // The activity's versions in the database, oldest first, and which one is approved (the API only
@@ -527,24 +590,57 @@ describe('changing an approved activity', () => {
     expect(await ids('age=8')).toEqual([]);
   });
 
-  it('restores the approved version when the change is rejected, visible to parents again', async () => {
+  it('keeps a rejected change with its note for the club, and shows parents the approved version', async () => {
     const { token, id } = await approvedActivity();
     await edit(token, id, changedBody());
 
     const res = await decide(id, { approvalStatus: 'REJECTED', reviewNote: 'Te duur.' });
 
+    // The administrator and the club see the rejected change and why.
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ approvalStatus: 'APPROVED', reviewNote: null });
-    expectApprovedContent(res.body);
+    expect(res.body).toMatchObject({
+      approvalStatus: 'REJECTED',
+      reviewNote: 'Te duur.',
+      name: 'Voetbaltraining O10 (nieuw)',
+    });
+    const own = await as(token).get('/api/me/club/activities');
+    expect(own.body.data).toMatchObject([{ approvalStatus: 'REJECTED', reviewNote: 'Te duur.' }]);
+    // Parents see the approved version again, in the details and in the list. The list filters on
+    // the approved version too: it allows age 8, the rejected change didn't.
     const forParents = await as(parentToken).get(`/api/activities/${id}`);
     expect(forParents.status).toBe(200);
+    expect(forParents.body).toMatchObject({ approvalStatus: 'APPROVED', reviewNote: null });
     expectApprovedContent(forParents.body);
-    // The rejected change is deleted; the approved version is unchanged.
+    const list = await as(parentToken).get('/api/activities?age=8');
+    expect(list.body.data.map((a: { id: number }) => a.id)).toEqual([id]);
+    expectApprovedContent(list.body.data[0]);
+    // Both versions stay, and the rejection records who made it.
     expect(await versionsOf(id)).toEqual({
-      versions: [{ name: 'Voetbaltraining O10', approvalStatus: 'APPROVED' }],
+      versions: [
+        { name: 'Voetbaltraining O10', approvalStatus: 'APPROVED' },
+        { name: 'Voetbaltraining O10 (nieuw)', approvalStatus: 'REJECTED' },
+      ],
       approved: 'Voetbaltraining O10',
     });
-    expect((await newestVersion(id)).reviewedById).toBe(administratorId);
+    expect(await newestVersion(id)).toMatchObject({
+      reviewedById: administratorId,
+      reviewNote: 'Te duur.',
+    });
+  });
+
+  it('replaces a rejected change when the club edits again, hidden from parents until reviewed', async () => {
+    const { token, id } = await approvedActivity();
+    await edit(token, id, changedBody());
+    await decide(id, { approvalStatus: 'REJECTED', reviewNote: 'Te duur.' });
+
+    const res = await edit(token, id, changedBody('Goedkoper'));
+
+    expect(res.body).toMatchObject({ approvalStatus: 'PENDING', reviewNote: null });
+    expect((await versionsOf(id)).versions).toEqual([
+      { name: 'Voetbaltraining O10', approvalStatus: 'APPROVED' },
+      { name: 'Goedkoper', approvalStatus: 'PENDING' },
+    ]);
+    expect((await as(parentToken).get(`/api/activities/${id}`)).status).toBe(404);
   });
 
   it('keeps the new version when the change is approved, and deletes the old one', async () => {
@@ -570,7 +666,7 @@ describe('changing an approved activity', () => {
     );
   });
 
-  it('restores the approved version, not the first change, when the club edits twice', async () => {
+  it('shows parents the approved version, not the first change, when the club edits twice', async () => {
     const { token, id } = await approvedActivity();
     await edit(token, id, changedBody('Eerste wijziging'));
     await edit(token, id, changedBody('Tweede wijziging'));
@@ -580,9 +676,9 @@ describe('changing an approved activity', () => {
       { name: 'Voetbaltraining O10', approvalStatus: 'APPROVED' },
       { name: 'Tweede wijziging', approvalStatus: 'PENDING' },
     ]);
-    const res = await decide(id, { approvalStatus: 'REJECTED' });
+    await decide(id, { approvalStatus: 'REJECTED' });
 
-    expectApprovedContent(res.body);
+    expectApprovedContent((await as(parentToken).get(`/api/activities/${id}`)).body);
   });
 
   it('keeps the approved version through NEEDS_CHANGES until the final decision', async () => {
@@ -600,8 +696,8 @@ describe('changing an approved activity', () => {
 
     expect(needsChanges.body.approvalStatus).toBe('NEEDS_CHANGES');
     expect(whileWaiting.status).toBe(404);
-    expect(rejected.body.approvalStatus).toBe('APPROVED');
-    expectApprovedContent(rejected.body);
+    expect(rejected.body).toMatchObject({ approvalStatus: 'REJECTED', name: 'Met uitleg' });
+    expectApprovedContent((await as(parentToken).get(`/api/activities/${id}`)).body);
   });
 
   it('has nothing to restore for a new activity that was never approved', async () => {
@@ -644,7 +740,8 @@ describe('changing an approved activity', () => {
     const { versions, approved } = await versionsOf(id);
     expect(versions).toHaveLength(2);
     expect(approved).toBe('Voetbaltraining O10');
-    expectApprovedContent((await decide(id, { approvalStatus: 'REJECTED' })).body);
+    await decide(id, { approvalStatus: 'REJECTED' });
+    expectApprovedContent((await as(parentToken).get(`/api/activities/${id}`)).body);
   });
 
   it("returns 403 for another club's activity and adds no version", async () => {
