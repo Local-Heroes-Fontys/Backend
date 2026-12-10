@@ -9,6 +9,7 @@ import {
   createRepresentativeToken,
 } from '../src/services/auth.service';
 import { hashPassword } from '../src/services/password.service';
+import { insertActivity } from './helpers/activities';
 import { as } from './helpers/api';
 
 // Tests for blocking (separate from approving):
@@ -44,6 +45,7 @@ beforeEach(async () => {
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
   await prisma.activitySchedule.deleteMany();
+  await prisma.activityVersion.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();
@@ -71,19 +73,16 @@ beforeEach(async () => {
 
   const sport = await prisma.sport.create({ data: { name: 'Voetbal' } });
   activityId = (
-    await prisma.activity.create({
-      data: {
-        name: 'Voetbaltraining',
-        description: 'Wekelijkse training voor kinderen.',
-        sportId: sport.id,
-        clubId,
-        minAge: 6,
-        maxAge: 12,
-        locationType: 'OUTDOOR',
-        location: 'Sportpark',
-        approvalStatus: 'APPROVED',
-        reviewedAt: new Date(),
-      },
+    await insertActivity(clubId, {
+      name: 'Voetbaltraining',
+      description: 'Wekelijkse training voor kinderen.',
+      sportId: sport.id,
+      minAge: 6,
+      maxAge: 12,
+      locationType: 'OUTDOOR',
+      location: 'Sportpark',
+      approvalStatus: 'APPROVED',
+      reviewedAt: new Date(),
     })
   ).id;
 

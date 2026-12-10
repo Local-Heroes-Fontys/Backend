@@ -43,6 +43,7 @@ beforeEach(async () => {
   await prisma.clubRepresentative.deleteMany();
   await prisma.costItem.deleteMany();
   await prisma.activitySchedule.deleteMany();
+  await prisma.activityVersion.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.sportsClub.deleteMany();
 

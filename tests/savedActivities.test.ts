@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { app } from '../src/app';
 import { prisma } from '../src/db/prisma';
 import { createParentToken } from '../src/services/auth.service';
+import { insertActivity, insertPendingChange, setActivityStatus } from './helpers/activities';
 import { as } from './helpers/api';
 
 // Tests for the saved activity routes (/api/me/children/:childId/saved-activities):
@@ -58,20 +59,17 @@ async function listIds(child = childId) {
 
 // APPROVED, so parents can see it (tests/admin.test.ts covers the reviewing).
 async function createActivity(clubId: number, sportId: number, name: string) {
-  const activity = await prisma.activity.create({
-    data: {
-      approvalStatus: 'APPROVED',
-      reviewedAt: new Date(),
-      name,
-      description: 'Wekelijkse training voor kinderen.',
-      sportId,
-      clubId,
-      minAge: 6,
-      maxAge: 12,
-      locationType: 'OUTDOOR',
-      location: 'Sportpark Eindhoven Noord',
-      schedules: { create: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:00' }] },
-    },
+  const activity = await insertActivity(clubId, {
+    approvalStatus: 'APPROVED',
+    reviewedAt: new Date(),
+    name,
+    description: 'Wekelijkse training voor kinderen.',
+    sportId,
+    minAge: 6,
+    maxAge: 12,
+    locationType: 'OUTDOOR',
+    location: 'Sportpark Eindhoven Noord',
+    schedules: { create: [{ dayOfWeek: 'WEDNESDAY', startTime: '17:00', endTime: '18:00' }] },
   });
   return activity.id;
 }
@@ -84,6 +82,7 @@ beforeEach(async () => {
   await prisma.parent.deleteMany();
   await prisma.costItem.deleteMany();
   await prisma.activitySchedule.deleteMany();
+  await prisma.activityVersion.deleteMany();
   await prisma.activity.deleteMany();
   await prisma.clubRepresentative.deleteMany();
   await prisma.sportsClub.deleteMany();
@@ -173,10 +172,7 @@ describe('PUT .../saved-activities/:activityId', () => {
   });
 
   it('returns 404 for an activity that parents cannot see yet', async () => {
-    await prisma.activity.update({
-      where: { id: activityId },
-      data: { approvalStatus: 'PENDING', reviewedAt: null },
-    });
+    await setActivityStatus(activityId, 'PENDING');
 
     const res = await api().put(`${savedUrl()}/${activityId}`);
 
@@ -252,11 +248,9 @@ describe('GET .../saved-activities', () => {
   it('leaves out an activity that is being reviewed again, until it is approved', async () => {
     await save(activityId);
     await save(otherActivityId);
-    // Like a club changing the activity: it goes back to PENDING (see activities.repository.ts).
-    await prisma.activity.update({
-      where: { id: activityId },
-      data: { approvalStatus: 'PENDING', reviewedAt: null },
-    });
+    // Like a club changing the activity: a new version waits for a review (see
+    // activities.repository.ts).
+    await insertPendingChange(activityId);
 
     expect(await listIds()).toEqual([otherActivityId]);
     // Still saved: it comes back once an administrator approves the change.

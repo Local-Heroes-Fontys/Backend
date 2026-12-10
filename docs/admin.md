@@ -17,7 +17,8 @@ Separately from reviewing, an administrator can **block** a parent or a whole cl
 The public endpoints (`/api/clubs`, `/api/activities`) only show:
 
 - clubs that are `APPROVED` and not blocked;
-- activities that are `APPROVED` **and** belong to such a club.
+- activities that have an approved version, no change that waits for a review (`PENDING` or
+  `NEEDS_CHANGES`), **and** belong to such a club. Parents see the approved version.
 
 Anything else is left out of the lists and is a `404` on the detail endpoints, as if it doesn't
 exist. The same rule applies to parents' saved activities and interests (`visibleToParentsWhere`
@@ -25,7 +26,9 @@ in `activities.repository.ts`).
 
 When a club representative changes an activity (`PUT /api/activities/:id`), it goes back to
 `PENDING`, because the new content has not been reviewed: it is hidden until an administrator
-approves it again.
+decides. The change is a new version of the activity: if the activity was `APPROVED`, the approved
+version is kept, so parents see it again when the change is rejected (see
+[Rejecting a change](#rejecting-a-change-to-an-approved-activity)).
 
 **The club's approval status is kept but not used in the normal flow.** Clubs are created
 `APPROVED` and nothing sends a club back to `PENDING`. The column and
@@ -35,17 +38,21 @@ a club offline, blocking is the intended tool.
 ## The data
 
 ```text
-Administrator 0..1 ──── * SportsClub   (reviewedById)
-Administrator 0..1 ──── * Activity     (reviewedById, reviewNote)
+Administrator 0..1 ──── * SportsClub        (reviewedById)
+Administrator 0..1 ──── * ActivityVersion   (reviewedById, reviewNote)
 ```
 
-| Table / column                      | Notes                                                                      |
-| ----------------------------------- | -------------------------------------------------------------------------- |
-| `administrators`                    | `name`, unique `email`, `passwordHash` (scrypt, the same as other users)   |
-| `approvalStatus` (clubs/activities) | `PENDING`, `APPROVED`, `REJECTED`; activities also `NEEDS_CHANGES`         |
-| `reviewNote` (activities)           | The note to the club; see "Needs changes" below                            |
-| `reviewedById`                      | The ERD's `approved_by`: who made the last decision, approve **or** reject |
-| `reviewedAt`                        | When that decision was made                                                |
+An activity's decision is stored on its versions (see
+[activities.md](activities.md#the-data)): each version gets its own.
+
+| Table / column                               | Notes                                                                      |
+| -------------------------------------------- | -------------------------------------------------------------------------- |
+| `administrators`                             | `name`, unique `email`, `passwordHash` (scrypt, the same as other users)   |
+| `approvalStatus` (clubs / activity versions) | `PENDING`, `APPROVED`, `REJECTED`; activities also `NEEDS_CHANGES`         |
+| `reviewNote` (activity versions)             | The note to the club; see "Needs changes" below                            |
+| `reviewedById`                               | The ERD's `approved_by`: who made the last decision, approve **or** reject |
+| `reviewedAt`                                 | The ERD's `approved_at`: when that decision was made                       |
+| `approvedVersionId` (activities)             | The version an administrator approved last; `NULL` until there is one      |
 
 `reviewedById` and `reviewedAt` are `NULL` while something is `PENDING` (a CHECK constraint refuses a
 pending row with a `reviewedAt`). Deleting an administrator keeps their decisions; only
@@ -96,14 +103,14 @@ Administrators also manage the funds (financial help) under `/api/admin/funds`; 
 [funds.md](funds.md).
 
 Other status codes: `400` invalid input, `401` no token or not an administrator's token, `404` not
-found.
+found, `409` the activity changed since the administrator opened it (see below).
 
 **Lists.** Both lists take `page`, `pageSize` and `approvalStatus`. `?approvalStatus=PENDING` is the
 review queue. The activity list also takes the public filters `sportId`, `clubId` and `age`. The
 responses look exactly like the public ones (see [clubs.md](clubs.md) and
 [activities.md](activities.md)).
 
-**Reviewing.** Body:
+**Reviewing.** Body for a club:
 
 ```json
 { "approvalStatus": "APPROVED" }
@@ -113,11 +120,27 @@ or `"REJECTED"`. `PENDING` is refused: an activity only goes back to `PENDING` w
 changes it. An administrator can change an earlier decision at any time. The response is the
 updated club or activity.
 
+For an **activity**, also send its `updatedAt` as the administrator saw it (from the activity in
+`GET /api/admin/activities` or `GET /api/admin/activities/:id`). It is required (`400` without):
+
+```json
+{ "approvalStatus": "APPROVED", "updatedAt": "2026-12-09T10:00:00.000Z" }
+```
+
+If the activity changed since then (the club edited it while the administrator was looking), the
+decision could be about a version the administrator never saw. The API then answers `409` and
+decides nothing: reload the activity and decide again. A decision changes `updatedAt` too, so a
+second decision needs the `updatedAt` from the first response.
+
 **Needs changes (activities only).** BPMN v3, process 4: instead of approving or rejecting, the
 administrator writes what the club must change and sends the activity back:
 
 ```json
-{ "approvalStatus": "NEEDS_CHANGES", "reviewNote": "Vul ook de kosten voor kleding in." }
+{
+  "approvalStatus": "NEEDS_CHANGES",
+  "reviewNote": "Vul ook de kosten voor kleding in.",
+  "updatedAt": "2026-12-09T10:00:00.000Z"
+}
 ```
 
 | Decision        | `reviewNote`                                    |
@@ -135,7 +158,43 @@ list too.
 
 `NEEDS_CHANGES` is refused for clubs (`400`; also a CHECK constraint): club details are not reviewed.
 The database also refuses `NEEDS_CHANGES` without a note, and a note on a `PENDING` or `APPROVED`
-activity (`*_bpmn_v3_children_contact_review`).
+activity version (CHECK constraints, moved to `activity_versions` in `*_add_activity_versions`).
+
+### Rejecting a change to an approved activity
+
+BPMN v3: a rejected change must not take a good activity offline. An activity's content lives in
+versions (`activity_versions`, each with its own time slots and cost items). When a club edits an
+`APPROVED` activity, the change is saved as a **new** `PENDING` version and the approved version
+stays (`activities.approvedVersionId` points to it). The club and the administrator see the newest
+version, so the activity is `PENDING` with the new content, hidden from parents as before. Then the
+administrator decides about the new version:
+
+| Decision        | Result                                                                                          |
+| --------------- | ----------------------------------------------------------------------------------------------- |
+| `APPROVED`      | The new version goes online and becomes the approved one; the old version is deleted.           |
+| `REJECTED`      | The new version stays as `REJECTED`, with the note; parents see the approved version again.     |
+| `NEEDS_CHANGES` | Both are kept, hidden from parents; the club edits again, and the final decision follows above. |
+
+- The response to a rejection shows `"approvalStatus": "REJECTED"` with the new content and the
+  note, and so does the club's own list: the club sees that its change was rejected, and why. The
+  rejected version records who rejected it and when.
+- Parents see the **approved** version: the details, the list (its filters check the approved
+  version too), saved activities and interests.
+- When the club edits again, the new version replaces the rejected one. An activity has **at most
+  two** versions: the approved one and one newer version from the club. Each edit replaces the
+  newer one; the approved one stays.
+- A new activity that was never approved has only one version: rejecting it gives `REJECTED`, as
+  before.
+- An administrator who rejects or sends back the approved version itself (no change from the club
+  is newer) takes the activity offline: `approvedVersionId` becomes `NULL`. While a rejected change
+  is the newest version, a new decision is about that change; to hide the activity then, send the
+  change back with `NEEDS_CHANGES` or block the club.
+- Editing and reviewing lock the activity's row with an `UPDATE` that also sets `updatedAt` (a
+  nested write alone doesn't change it), so two requests at the same time can't leave two waiting
+  versions. The review's `UPDATE` only matches while `updatedAt` is what the administrator saw, so
+  the check and the decision are one step. Deleting the activity deletes all its versions.
+- A sport that any version uses, also the approved one behind a change, can't be deleted (foreign
+  key, `409`).
 
 ## Blocking
 

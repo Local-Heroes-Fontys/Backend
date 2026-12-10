@@ -26,11 +26,14 @@ const reviewNoteSchema = optionalText(z.string().trim().min(3).max(1000));
  * Body for reviewing an activity. NEEDS_CHANGES needs a note that tells the club what to change;
  * REJECTED may have one; APPROVED has none (a note sent with it is refused, so nothing gets lost
  * silently). Going back to PENDING happens only when the club edits the activity.
+ * `updatedAt` is the activity's `updatedAt` as the administrator saw it (from the activity
+ * response), so a decision is never about a version they didn't see (409 when it changed).
  */
 export const activityReviewBodySchema = z
   .object({
     approvalStatus: z.enum(['APPROVED', 'REJECTED', 'NEEDS_CHANGES']),
     reviewNote: reviewNoteSchema,
+    updatedAt: z.iso.datetime().transform((value) => new Date(value)),
   })
   .superRefine(({ approvalStatus, reviewNote }, ctx) => {
     if (approvalStatus === 'NEEDS_CHANGES' && reviewNote === null) {

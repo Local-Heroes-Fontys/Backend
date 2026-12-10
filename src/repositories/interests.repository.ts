@@ -1,7 +1,7 @@
 import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
 import type { InterestStatus } from '../generated/prisma/enums';
-import { activityInclude, visibleToParentsWhere } from './activities.repository';
+import { activityInclude, newestVersionOnly, visibleToParentsWhere } from './activities.repository';
 import { childInclude } from './children.repository';
 
 // What the parent sees: the full activity, so the service can build the same activity response as
@@ -14,7 +14,8 @@ const parentInterestInclude = {
 // What the club sees: only what it needs to get in touch. `select` keeps the password hash and the
 // parent's other data out of the query result altogether.
 const clubInterestInclude = {
-  activity: { select: { id: true, name: true } },
+  // The name of the newest version: the club's own latest text, also while it waits for a review.
+  activity: { select: { id: true, versions: { ...newestVersionOnly, select: { name: true } } } },
   parent: { select: { email: true, name: true, phone: true } },
   // The month is read to work out the age; only the age leaves the server, not the month. The
   // favourite sports are not read at all: they are personal and the club doesn't need them.

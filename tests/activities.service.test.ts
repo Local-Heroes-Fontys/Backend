@@ -23,12 +23,20 @@ const input = {
   costItems: [],
 };
 
-// The smallest record the repository could return; only the fields the tests need matter.
+// The smallest record the repository could return (an activity with its newest version); only the
+// fields the tests need matter.
 const record = {
-  ...input,
   id: 3,
   clubId: 10,
-  sport: { id: 5, name: 'Judo' },
+  versions: [
+    {
+      ...input,
+      id: 7,
+      sport: { id: 5, name: 'Judo' },
+      approvalStatus: 'PENDING',
+      reviewNote: null,
+    },
+  ],
   club: {
     id: 10,
     name: 'Club',
@@ -37,7 +45,6 @@ const record = {
     contactPhone: '040 123 4567',
     contactEmail: 'a@b.nl',
   },
-  costItems: [],
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
 } as unknown as activitiesRepository.ActivityWithRelations;
@@ -91,5 +98,38 @@ describe('updateActivity and deleteActivity', () => {
     await expect(activitiesService.updateActivity(3, input, representative)).rejects.toMatchObject({
       statusCode: 404,
     });
+  });
+});
+
+describe('reviewActivity', () => {
+  const administrator = { id: 2 };
+  const decision = {
+    approvalStatus: 'APPROVED' as const,
+    reviewNote: null,
+    updatedAt: new Date('2026-01-01T00:00:00Z'),
+  };
+
+  it('passes the updatedAt the administrator saw to the repository', async () => {
+    vi.mocked(activitiesRepository.reviewActivity).mockResolvedValue(record);
+
+    await activitiesService.reviewActivity(3, decision, administrator);
+
+    expect(activitiesRepository.reviewActivity).toHaveBeenCalledWith(3, decision, 2);
+  });
+
+  it('returns 409 when the activity changed since the administrator opened it', async () => {
+    vi.mocked(activitiesRepository.reviewActivity).mockResolvedValue('changed');
+
+    await expect(
+      activitiesService.reviewActivity(3, decision, administrator),
+    ).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it('returns 404 when the activity does not exist', async () => {
+    vi.mocked(activitiesRepository.reviewActivity).mockResolvedValue('not-found');
+
+    await expect(
+      activitiesService.reviewActivity(3, decision, administrator),
+    ).rejects.toMatchObject({ statusCode: 404 });
   });
 });

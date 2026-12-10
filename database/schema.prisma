@@ -88,9 +88,9 @@ model Administrator {
   passwordHash String   @db.VarChar(255)
   createdAt    DateTime @default(now())
 
-  reviewedClubs      SportsClub[]
-  reviewedActivities Activity[]
-  accountEmail       AccountEmail?
+  reviewedClubs            SportsClub[]
+  reviewedActivityVersions ActivityVersion[]
+  accountEmail             AccountEmail?
 
   @@map("administrators")
 }
@@ -248,81 +248,113 @@ model Sport {
   // Dutch name shown to parents, e.g. "Voetbal". Unique so the seed can upsert by name.
   name String @unique @db.VarChar(100)
 
-  activities  Activity[]
-  favouriteOf ChildFavouriteSport[]
+  activityVersions ActivityVersion[]
+  favouriteOf      ChildFavouriteSport[]
 
   @@map("sports")
 }
 
-// Extra rules (minAge <= maxAge, "HH:mm" times, start before end, amount >= 0, no blank text) are
-// enforced by CHECK constraints in database/migrations/*_add_activity_checks and
-// *_align_activities_with_erd. Prisma can't express them here.
+// An activity is the stable part (its id, its club); its content lives in versions (BPMN v3: a
+// rejected change must not take a good activity offline). Saved activities and interests point to
+// the activity, so they survive every new version.
 model Activity {
+  id                Int      @id @default(autoincrement())
+  clubId            Int
+  // The version an administrator approved last; NULL until one is approved. Parents see it when no
+  // newer version waits for a review (see `visibleToParentsWhere` in activities.repository.ts).
+  // Only the repository sets it, to a version of this activity.
+  approvedVersionId Int?     @unique
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  // Restrict: a club that still has activities cannot be deleted by accident. SetNull, not Restrict,
+  // on the approved version: deleting the activity deletes its versions (Cascade), and MySQL would
+  // let this pointer refuse that. Nothing else deletes an approved version.
+  club            SportsClub        @relation(fields: [clubId], references: [id], onDelete: Restrict)
+  approvedVersion ActivityVersion?  @relation("ApprovedVersion", fields: [approvedVersionId], references: [id], onDelete: SetNull)
+  versions        ActivityVersion[] @relation("ActivityVersions")
+  savedBy         SavedActivity[]
+  interests       Interest[]
+
+  @@map("activities")
+}
+
+// The content of an activity, as the club sent it, and the administrator's decision about it. An
+// activity has at most two versions: the approved one and a newer one that waits for a review
+// (never APPROVED). Approving the newer one deletes the old one. Rejecting it keeps it as REJECTED,
+// with the note for the club, and parents see the approved one again; the club's next edit
+// replaces it. The newest version is what the club and the administrator see.
+// Extra rules (minAge <= maxAge, no blank text, the note matches the status) are CHECK constraints
+// in database/migrations/*_add_activity_versions. Prisma can't express them here.
+model ActivityVersion {
   id             Int            @id @default(autoincrement())
+  activityId     Int
+  sportId        Int
   name           String         @db.VarChar(150)
   description    String         @db.Text
-  sportId        Int
-  clubId         Int
   minAge         Int            @db.UnsignedTinyInt
   maxAge         Int            @db.UnsignedTinyInt
   locationType   LocationType
   location       String         @db.VarChar(255)
-  // Like a club: new and changed activities are PENDING until an administrator reviews them.
-  // Parents only see APPROVED activities of APPROVED clubs.
+  // PENDING until an administrator reviews this version.
   approvalStatus ApprovalStatus @default(PENDING)
+  // The ERD's approved_by / approved_at: who made the decision and when, approve or reject.
   reviewedById   Int?
   reviewedAt     DateTime?
   // The administrator's note to the club: required with NEEDS_CHANGES, optional with REJECTED,
-  // NULL otherwise (CHECK constraints in *_add_review_note). Cleared when the club edits again.
+  // NULL otherwise. A new version from the club starts without one.
   reviewNote     String?        @db.VarChar(1000)
   createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
 
-  // Restrict: a sport or club that still has activities cannot be deleted by accident.
-  sport      Sport              @relation(fields: [sportId], references: [id], onDelete: Restrict)
-  club       SportsClub         @relation(fields: [clubId], references: [id], onDelete: Restrict)
-  reviewedBy Administrator?     @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
-  schedules  ActivitySchedule[]
-  costItems  CostItem[]
-  savedBy    SavedActivity[]
-  interests  Interest[]
+  // Cascade: a version has no meaning without its activity. Restrict: a sport that a version still
+  // uses cannot be deleted by accident.
+  activity    Activity           @relation("ActivityVersions", fields: [activityId], references: [id], onDelete: Cascade)
+  approvedFor Activity?          @relation("ApprovedVersion")
+  sport       Sport              @relation(fields: [sportId], references: [id], onDelete: Restrict)
+  reviewedBy  Administrator?     @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+  schedules   ActivitySchedule[]
+  costItems   CostItem[]
 
+  @@index([activityId])
   // Speeds up the list filters.
   @@index([minAge, maxAge])
   @@index([approvalStatus])
-  @@map("activities")
+  @@map("activity_versions")
 }
 
-// One weekly time slot of an activity; an activity has at least one (checked by the API).
+// One weekly time slot of an activity version; a version has at least one (checked by the API).
 // Times are stored as "HH:mm" text, not as TIME as in the ERD: zero-padded 24-hour times sort
 // correctly as text, and Prisma would turn a TIME into a JavaScript Date on 1 January 1970, which
 // brings timezone conversions.
 model ActivitySchedule {
-  id         Int     @id @default(autoincrement())
-  activityId Int
-  dayOfWeek  Weekday
-  startTime  String  @db.Char(5)
-  endTime    String  @db.Char(5)
+  id                Int      @id @default(autoincrement())
+  activityVersionId Int
+  dayOfWeek         Weekday
+  startTime         String   @db.Char(5)
+  endTime           String   @db.Char(5)
+  createdAt         DateTime @default(now())
 
-  // Cascade: a time slot has no meaning without its activity.
-  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  // Cascade: a time slot has no meaning without its version.
+  activityVersion ActivityVersion @relation(fields: [activityVersionId], references: [id], onDelete: Cascade)
 
-  @@index([activityId])
+  @@index([activityVersionId])
   @@map("activity_schedules")
 }
 
 model CostItem {
-  id         Int           @id @default(autoincrement())
-  activityId Int
+  id                Int           @id @default(autoincrement())
+  activityVersionId Int
   // Free text chosen by the club, e.g. "Contributie" or "Voetbalschoenen" (Dutch, shown as-is).
-  type       String        @db.VarChar(100)
+  type              String        @db.VarChar(100)
   // DECIMAL, never FLOAT: money must be exact. Prisma returns it as a Decimal object.
-  amount     Decimal       @db.Decimal(8, 2)
-  frequency  CostFrequency
+  amount            Decimal       @db.Decimal(8, 2)
+  frequency         CostFrequency
+  createdAt         DateTime      @default(now())
 
-  // Cascade: deleting an activity deletes its cost items in the database itself, so no orphans.
-  activity Activity @relation(fields: [activityId], references: [id], onDelete: Cascade)
+  // Cascade: deleting a version deletes its cost items in the database itself, so no orphans.
+  activityVersion ActivityVersion @relation(fields: [activityVersionId], references: [id], onDelete: Cascade)
 
+  @@index([activityVersionId])
   @@map("cost_items")
 }
 

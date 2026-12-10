@@ -13,27 +13,40 @@ See [Getting started](../README.md#getting-started). In short: `docker compose u
   `db:deploy` only applies migrations that haven't run yet. It never resets data.
 - **The seed** (`database/seed.ts`) adds the starting sports (Voetbal, Zwemmen, Tennis, Basketbal,
   Judo), only when there are none yet: after that, administrators manage them.
-  Outside production it also adds a demo club with representative `vertegenwoordiger@demo-club.nl`.
+  Outside production it also adds three demo clubs, each with a representative and one activity:
+  two approved (parents see them) and one `PENDING` (for the administrator to review). A club only
+  gets its demo activity while it has no activities.
   It only adds missing rows, so running it again is safe.
 
 ## The data
 
 ```text
-Sport 1 ──── * Activity * ──── 1 SportsClub 1 ──── * ClubRepresentative
-                │ 1   │ 1
-                │     * CostItem
-                * ActivitySchedule  (1 or more)
+SportsClub 1 ──── * Activity 1 ──── 1..2 ActivityVersion * ──── 1 Sport
+                                         │ 1   │ 1
+                                         │     * CostItem
+                                         * ActivitySchedule  (1 or more)
+
+Activity.approvedVersionId ──── 0..1 ActivityVersion   (the approved one, NULL until approved)
 ```
 
-| Table                | Notes                                                                             |
-| -------------------- | --------------------------------------------------------------------------------- |
-| `sports`             | Managed by administrators (see below). Dutch names, unique. Activities pick one.  |
-| `activities`         | Name, ages, `locationType` (indoor/outdoor), location, approval status.           |
-| `activity_schedules` | The weekly time slots: `dayOfWeek`, `startTime`, `endTime` as `"HH:mm"`. Cascade. |
-| `cost_items`         | `amount` is `DECIMAL(8,2)`, `type` is free text. Cascade with the activity.       |
+| Table                | Notes                                                                              |
+| -------------------- | ---------------------------------------------------------------------------------- |
+| `sports`             | Managed by administrators (see below). Dutch names, unique. Activities pick one.   |
+| `activities`         | The part that never changes: id, club, dates, and `approvedVersionId`.             |
+| `activity_versions`  | The content (name, sport, ages, `locationType`, location) and the review decision. |
+| `activity_schedules` | The weekly time slots: `dayOfWeek`, `startTime`, `endTime` as `"HH:mm"`. Cascade.  |
+| `cost_items`         | `amount` is `DECIMAL(8,2)`, `type` is free text. Cascade with the version.         |
 
-**The database checks the rules too.** The migrations `*_add_activity_checks` and
-`*_align_activities_with_erd` add MySQL `CHECK` constraints for a non-blank name and cost type,
+**Versions.** What a club fills in is saved as a version of the activity. An activity has at most
+two: the approved one, and a newer one from the club (waiting for a review, sent back or rejected).
+The club and the administrator see the newest; parents see the approved one, and nothing while a
+change waits for a review. This is how a rejected change keeps the approved version online (see
+[admin.md](admin.md#rejecting-a-change-to-an-approved-activity)). Saved activities and interests
+point to the activity, not a version, so they are kept through every change.
+
+**The database checks the rules too.** The migrations `*_add_activity_checks`,
+`*_align_activities_with_erd` and `*_add_activity_versions` add MySQL `CHECK` constraints for a
+non-blank name and cost type,
 `minAge <= maxAge <= 99`, `"HH:mm"` times, `startTime < endTime` and `amount >= 0`. The API
 validates all of this first and gives clear messages. The constraints are a safety net for data that
 doesn't come through the API, like seeds or manual SQL. Prisma's schema language can't describe
@@ -260,20 +273,23 @@ Returns one activity in the shape above, or `404 { "error": { "message": "Activi
 
 ### PUT /api/activities/:id
 
-Send the **complete** activity, with the same body as POST. Time slots and cost items are
-**replaced**, not merged:
+Send the **complete** activity, with the same body as POST. It is saved as a new `PENDING` version,
+so time slots and cost items are **replaced**, not merged:
 
-- All existing time slots and cost items of the activity are deleted.
-- The ones in your request are created, with new ids.
+- The response has only the time slots and cost items in your request, with new ids.
 - To keep one, include it again. To remove all cost items (free activity), send `"costItems": []`.
+- A version that was still waiting for a review (or was sent back or rejected) is deleted. The
+  approved version stays until the administrator decides (see
+  [admin.md](admin.md#rejecting-a-change-to-an-approved-activity)).
 
 This happens in one transaction, so if anything fails, nothing changes. Response `200` with the
-updated activity. A representative of another club gets `403`.
+updated activity; its `updatedAt` is the time of this change. A representative of another club gets
+`403`.
 
 ### DELETE /api/activities/:id
 
-Deletes the activity with its time slots and cost items, and the saved entries and interests of
-parents for it. Response `204` with no body.
+Deletes the activity with its versions, time slots and cost items, and the saved entries and
+interests of parents for it. Response `204` with no body.
 
 ## Costs: why there is no total
 
@@ -309,11 +325,15 @@ Two kinds of tests:
   `PENDING`, `NEEDS_CHANGES` and `REJECTED` ones, which the public endpoints hide.
 - **Clubs and representatives** are described in [clubs.md](clubs.md).
 - **Reviewing.** New and changed activities are `PENDING`. The public endpoints only show
-  activities that are `APPROVED` and whose club is `APPROVED` too; anything else is a `404`.
+  activities with an approved version, no change waiting for a review, and a club that is
+  `APPROVED` too; anything else is a `404`.
   Administrators approve, reject or send them back with a note (`NEEDS_CHANGES`), see
   [admin.md](admin.md). `reviewNote` in the response is that note (`null` otherwise); the club
   sees it in `GET /api/me/club/activities`. Editing the activity sends it back to `PENDING` and
-  clears the note.
+  clears the note. Editing an `APPROVED` activity keeps its approved version; if the change is
+  rejected, parents see that version again (the club sees `REJECTED` and the note), and if it is
+  approved, the old version is deleted (see
+  [admin.md](admin.md#rejecting-a-change-to-an-approved-activity)).
 - **Free activity** = an empty `costItems` list.
 - **One or more weekly time slots** per activity, each within one day (`startTime` before `endTime`).
   No dates, holidays or exceptions yet.

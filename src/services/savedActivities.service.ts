@@ -4,7 +4,7 @@ import * as activitiesRepository from '../repositories/activities.repository';
 import * as childrenRepository from '../repositories/children.repository';
 import * as savedActivitiesRepository from '../repositories/savedActivities.repository';
 import type { SavedActivityResponse } from '../types/savedActivities.types';
-import { isVisibleToParents, toActivityResponse } from './activities.service';
+import { isVisibleToParents, toPublicActivityResponse } from './activities.service';
 
 // EN: The parent comes from the token (see requireParent). Every function first checks that the
 // child belongs to that parent.
@@ -66,5 +66,8 @@ function toSavedActivityResponse(saved: {
   savedAt: Date;
   activity: ActivityWithRelations;
 }): SavedActivityResponse {
-  return { savedAt: saved.savedAt.toISOString(), activity: toActivityResponse(saved.activity) };
+  return {
+    savedAt: saved.savedAt.toISOString(),
+    activity: toPublicActivityResponse(saved.activity),
+  };
 }
