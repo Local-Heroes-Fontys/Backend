@@ -281,8 +281,9 @@ model Activity {
 
 // The content of an activity, as the club sent it, and the administrator's decision about it. An
 // activity has at most two versions: the approved one and a newer one that waits for a review
-// (never APPROVED). Approving the newer one deletes the old one; rejecting it deletes the newer
-// one, so the approved one is back. The newest version is what the club and the administrator see.
+// (never APPROVED). Approving the newer one deletes the old one. Rejecting it keeps it as REJECTED,
+// with the note for the club, and parents see the approved one again; the club's next edit
+// replaces it. The newest version is what the club and the administrator see.
 // Extra rules (minAge <= maxAge, no blank text, the note matches the status) are CHECK constraints
 // in database/migrations/*_add_activity_versions. Prisma can't express them here.
 model ActivityVersion {
