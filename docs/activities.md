@@ -13,9 +13,10 @@ See [Getting started](../README.md#getting-started). In short: `docker compose u
   `db:deploy` only applies migrations that haven't run yet. It never resets data.
 - **The seed** (`database/seed.ts`) adds the starting sports (Voetbal, Zwemmen, Tennis, Basketbal,
   Judo), only when there are none yet: after that, administrators manage them.
-  Outside production it also adds three demo clubs, each with a representative and one activity:
-  two approved (parents see them) and one `PENDING` (for the administrator to review). A club only
-  gets its demo activity while it has no activities.
+  Outside production it also adds five demo clubs (one per sport), each with a representative and
+  four to six activities. Every sport has activities from age 4 to 18, some free, indoor and
+  outdoor. Most are approved (parents see them); three are `PENDING` (for the administrator to
+  review). A club only gets a demo activity it has no activity of that name for.
   It only adds missing rows, so running it again is safe.
 
 ## The data

@@ -136,7 +136,8 @@ representative can never act as an administrator.
 ## Trying it locally
 
 `npm run db:seed` adds demo representatives (`vertegenwoordiger@demo-club.nl`,
-`vertegenwoordiger@demo-zwemclub.nl`, `vertegenwoordiger@demo-judoschool.nl`) and a demo
+`vertegenwoordiger@demo-zwemclub.nl`, `vertegenwoordiger@demo-judoschool.nl`,
+`vertegenwoordiger@demo-tennisclub.nl`, `vertegenwoordiger@demo-basketbal.nl`) and a demo
 administrator (`beheerder@localheroes.nl`), all with password `demo-wachtwoord`. Log in with the
 endpoints above, or print a token without the password (development only):
 
