@@ -13,7 +13,7 @@ first version; this feature builds them. The metric ids (R1, D5, K1, ...) are th
 | D5     | Searches with no or few (1-2) results, top list | events              |
 | K1, K2 | Times shown in results, detail pages opened     | events              |
 | C1     | Share of impressions opened from the results    | events              |
-| C2     | Contact clicks (phone, email); interests        | events, `interests` |
+| C2     | Interests ("Toon interesse"), per opened page   | `interests`, events |
 | F1, F4 | Funding page opened, clicks to a fund's link    | events              |
 | F3     | Jeugdfonds questionnaire completed (no answers) | events              |
 | S1-S3  | Clubs, live activities, review queue (today)    | the offer tables    |
@@ -68,21 +68,25 @@ from before recording started.
 
 | Column                 | Notes                                                                                                                                                                    |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `type`                 | `VISIT`, `SEARCH`, `LISTING_IMPRESSION`, `DETAIL_VIEW`, `CONTACT_CLICK`, `FUNDING_INFO_VIEW`, `FUND_LINK_CLICK`, `QUESTIONNAIRE_COMPLETED`                               |
+| `type`                 | `VISIT`, `SEARCH`, `LISTING_IMPRESSION`, `DETAIL_VIEW`, `FUNDING_INFO_VIEW`, `FUND_LINK_CLICK`, `QUESTIONNAIRE_COMPLETED`                                                |
 | `occurredAt`           | Set by the server, never by the client.                                                                                                                                  |
-| `activityId`, `clubId` | For impressions, detail views and contact clicks. The club is looked up from the activity, never sent by the client.                                                     |
+| `activityId`, `clubId` | For impressions and detail views. The club is looked up from the activity, never sent by the client.                                                                     |
 | `sportId`              | The sport searched for, or the activity's approved sport.                                                                                                                |
 | `fundId`               | For a fund link click.                                                                                                                                                   |
 | `age`                  | Search only: the age searched for, 0-99.                                                                                                                                 |
 | `resultCount`          | Search only: how many activities the search found.                                                                                                                       |
 | `byFavouriteSports`    | Search only: "for this child" without a sport, so the child's favourites were used. Those searches count in the totals but not per sport (the favourites aren't stored). |
-| `channel`              | Contact click only: `PHONE` or `EMAIL`.                                                                                                                                  |
 | `fromResults`          | Detail view only: opened from a results list (C1), or from a link or bookmark.                                                                                           |
 
 The foreign keys are `ON DELETE SET NULL`: deleting a club, activity, sport or fund keeps its
 events in the totals. Hand-written CHECK constraints in `*_add_statistic_events` keep the
 type-specific columns on their own type (a search must have `resultCount` and
 `byFavouriteSports`; only a search has an `age`; and so on).
+
+**No contact clicks.** Parents don't see a club's phone or email; they reach a club only with
+"Toon interesse", so C2 counts interests (the `interests` table, with the club's follow-up). The
+first version had a `CONTACT_CLICK` type with a `channel`; `*_remove_contact_clicks` deletes those
+events and the column, and the endpoint now answers `400` for that type.
 
 Events are kept as rows for now. **Open decision:** how long raw events are kept (the plan
 suggests aggregating them into daily totals); see "Not built yet".
@@ -117,7 +121,6 @@ The body is one event; `type` decides the other fields:
 { "type": "SEARCH", "childId": 12, "resultCount": 4 }
 { "type": "LISTING_IMPRESSION", "activityIds": [4, 9, 15] }
 { "type": "DETAIL_VIEW", "activityId": 4, "fromResults": true }
-{ "type": "CONTACT_CLICK", "activityId": 4, "channel": "PHONE" }
 { "type": "FUNDING_INFO_VIEW" }
 { "type": "FUND_LINK_CLICK", "fundId": 2 }
 ```
@@ -157,20 +160,23 @@ A count is `{ "value": 4812, "previous": 4077 }`; a week is
 `src/types/statistics.types.ts`; the Frontend mirrors them in `src/features/statistics/api.ts`.
 
 - **overview**: visits (R1) with `weeklyVisits`, `newParentAccounts` and `parentAccounts`
-  (R3), `contactClicks` and `interests` (C2), `fundLinkClicks` (F4), `offerToday`, and `attention`
+  (R3), `interests` (C2), `fundLinkClicks` (F4), `offerToday`, and `attention`
   (searches without results, activities waiting for review).
 - **demand**: `searches`, `searchesWithoutResults`, `searchesWithFewResults` (1-2), `sports` and
   `ageGroups` (D1, D2), and `topSearchesWithoutResults`: the 10 most frequent sport and age group
   combinations that found nothing, each with how many matching activities are live today.
-- **clubs**: `totals` (K1, K2, C1, C2) and a row per club, most shown first.
-- **clubs/:id**: the same for one club, plus contact clicks per channel, interests per status (as
+- **clubs**: `totals` (K1, K2, C1, C2, and `detailsToInterestRate`: interests per opened page)
+  and a row per club, most shown first.
+- **clubs/:id**: the same for one club, plus interests per status (as
   the club set it), detail views per week and a row per activity.
 - **funding**: `infoViews` (F1), `fundLinkClicks` (F4) per week and per fund,
   `questionnaireCompletions` (F3).
 - **offer**: clubs, live activities per sport, and the 10 oldest versions waiting for review.
 - **reports/club/:id** and **reports/demand**: the same numbers as `{ value, hidden }` (see
   "Privacy first"); the demand report keeps the platform totals and only lists top rows with at
-  least 5 searches.
+  least 5 searches. The club report also has a row per activity; when a club total is hidden,
+  1 to 4 is hidden per row, as everywhere; when the club total is shown, `hideSmallParts()` also
+  hides a second row if only one was hidden, so a hidden row can't be worked out from the total.
 
 **Placeholder:** the age groups are 0-3, 4-6, 7-9, 10-12 and 13+ (`AGE_GROUPS` in
 `statistics.service.ts`); the upper group still has to be agreed with the stakeholder.
@@ -180,8 +186,7 @@ A count is `{ "value": 4812, "previous": 4077 }`; a week is
 `npm run statistics:demo` fills an empty `statistic_events` table with 12 weeks of **simulated**
 events based on the live activities, sports and funds, so the dashboard has something to show
 locally. `npm run statistics:demo -- --remove` deletes all events again. It refuses to run in
-production. The Frontend marks its statistics pages "Testomgeving: mogelijk gesimuleerd" in
-development, as the business plan asks for simulated data.
+production. The pages don't mark demo numbers, so only run it on a local or test database.
 
 ## Files
 
@@ -201,6 +206,5 @@ Tests: `tests/statisticEvents.test.ts`, `tests/statistics.test.ts` (with a fixed
 - **Offer snapshots**, so S1-S3 can be shown per month.
 - **Trial bookings and membership** (C3-C5, L4, L5): there is no booking flow yet. The dashboard
   says "nog niet gemeten".
-- **Website and directions** as contact channels (the club has no website field).
 - **Informing visitors**: the privacy statement should say that anonymous usage is counted. A
   privacy adviser should review this feature before it goes live.

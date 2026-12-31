@@ -1,6 +1,5 @@
 import { z } from 'zod';
 
-import { ContactChannel } from '../generated/prisma/enums';
 import { idParamsSchema } from './common.validator';
 
 // A body never contains anything about a person: no name, email, free text or id of a device.
@@ -46,11 +45,6 @@ export const statisticEventBodySchema = z.discriminatedUnion('type', [
     activityIds: z.array(idSchema).min(1).max(50),
   }),
   z.object({ type: z.literal('DETAIL_VIEW'), activityId: idSchema, fromResults: z.boolean() }),
-  z.object({
-    type: z.literal('CONTACT_CLICK'),
-    activityId: idSchema,
-    channel: z.enum(ContactChannel),
-  }),
   z.object({ type: z.literal('FUNDING_INFO_VIEW') }),
   z.object({ type: z.literal('FUND_LINK_CLICK'), fundId: idSchema }),
 ]);

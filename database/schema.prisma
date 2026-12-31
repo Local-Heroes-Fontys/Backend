@@ -432,8 +432,6 @@ model StatisticEvent {
   age               Int?               @db.UnsignedTinyInt
   resultCount       Int?               @db.UnsignedInt
   byFavouriteSports Boolean?
-  // CONTACT_CLICK: which contact detail was clicked.
-  channel           ContactChannel?
   // DETAIL_VIEW: true when it was opened from the results list (the "results to details" rate).
   fromResults       Boolean?
 
@@ -455,17 +453,13 @@ enum StatisticEventType {
   SEARCH
   // An activity was shown in a loaded results page.
   LISTING_IMPRESSION
+  // An activity's page was opened. Parents reach a club only through "Toon interesse" there
+  // (an interest, counted from the interests table), so there is no contact click to record.
   DETAIL_VIEW
-  CONTACT_CLICK
   // The page about financial help (the Jeugdfonds) was opened.
   FUNDING_INFO_VIEW
   // A fund's application link was clicked (it opens the fund's own website).
   FUND_LINK_CLICK
   // The Jeugdfonds questionnaire was finished. The answers and the result are never stored.
   QUESTIONNAIRE_COMPLETED
-}
-
-enum ContactChannel {
-  PHONE
-  EMAIL
 }

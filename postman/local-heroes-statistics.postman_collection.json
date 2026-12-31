@@ -203,47 +203,6 @@
           }
         },
         {
-          "name": "Record a contact click",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
-                  "pm.test('Says how many rows were stored', () => pm.expect(pm.response.json().recorded).to.be.a('number'));"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/statistics/events",
-              "host": ["{{baseUrl}}"],
-              "path": ["statistics", "events"]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"type\": \"CONTACT_CLICK\",\n  \"activityId\": {{activityId}},\n  \"channel\": \"PHONE\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
           "name": "Record a funding page view",
           "event": [
             {
@@ -762,44 +721,6 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"type\": \"SEARCH\",\n  \"childId\": 1,\n  \"resultCount\": 3\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          }
-        },
-        {
-          "name": "Contact click for an unknown activity (404)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": ["pm.test('Status is 404', () => pm.response.to.have.status(404));"]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "auth": {
-              "type": "noauth"
-            },
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/statistics/events",
-              "host": ["{{baseUrl}}"],
-              "path": ["statistics", "events"]
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"type\": \"CONTACT_CLICK\",\n  \"activityId\": 999999,\n  \"channel\": \"EMAIL\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

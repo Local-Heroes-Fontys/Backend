@@ -168,7 +168,6 @@ const EMPTY = {
   age: null,
   resultCount: null,
   byFavouriteSports: null,
-  channel: null,
   fromResults: null,
 };
 
@@ -305,37 +304,37 @@ describe('LISTING_IMPRESSION', () => {
   });
 });
 
-describe('DETAIL_VIEW and CONTACT_CLICK', () => {
+describe('DETAIL_VIEW', () => {
   it('stores the activity with its club and sport, ignoring a club sent by the browser', async () => {
     await sendAsParent({ type: 'DETAIL_VIEW', activityId, fromResults: true, clubId: 999 });
-    await sendAsParent({ type: 'CONTACT_CLICK', activityId, channel: 'PHONE' });
 
     expect(await storedEvents()).toEqual([
       { ...EMPTY, type: 'DETAIL_VIEW', activityId, clubId, sportId, fromResults: true },
-      { ...EMPTY, type: 'CONTACT_CLICK', activityId, clubId, sportId, channel: 'PHONE' },
     ]);
   });
 
   it('returns 404 for an activity parents cannot see', async () => {
     for (const id of [pendingActivityId, blockedClubActivityId, 999999]) {
       const view = await sendAsParent({ type: 'DETAIL_VIEW', activityId: id, fromResults: false });
-      const click = await sendAsParent({ type: 'CONTACT_CLICK', activityId: id, channel: 'EMAIL' });
 
       expect(view.status).toBe(404);
       expect(view.body.error.message).toBe('Activity not found');
-      expect(click.status).toBe(404);
     }
     expect(await prisma.statisticEvent.count()).toBe(0);
   });
 
-  it('returns 400 for a missing field or an unknown contact channel', async () => {
+  it('returns 400 for a missing field or an invalid id', async () => {
     expect((await sendAsParent({ type: 'DETAIL_VIEW', activityId })).status).toBe(400);
-    expect((await sendAsParent({ type: 'CONTACT_CLICK', activityId, channel: 'FAX' })).status).toBe(
-      400,
-    );
     expect(
-      (await sendAsParent({ type: 'CONTACT_CLICK', activityId: 'abc', channel: 'PHONE' })).status,
+      (await sendAsParent({ type: 'DETAIL_VIEW', activityId: 'abc', fromResults: true })).status,
     ).toBe(400);
+  });
+
+  it('returns 400 for a contact click: parents reach a club only through an interest', async () => {
+    const res = await sendAsParent({ type: 'CONTACT_CLICK', activityId, channel: 'PHONE' });
+
+    expect(res.status).toBe(400);
+    expect(await prisma.statisticEvent.count()).toBe(0);
   });
 
   it("keeps the events in the club's totals when the activity is removed", async () => {
@@ -369,9 +368,9 @@ describe('the database', () => {
   it('refuses an event with fields of another type (CHECK constraints)', async () => {
     const broken = [
       { type: 'SEARCH' as const },
-      { type: 'VISIT' as const, channel: 'PHONE' as const },
+      { type: 'VISIT' as const, resultCount: 3, byFavouriteSports: false },
       { type: 'VISIT' as const, age: 8 },
-      { type: 'CONTACT_CLICK' as const },
+      { type: 'VISIT' as const, fromResults: true },
       { type: 'DETAIL_VIEW' as const },
     ];
     for (const data of broken) {

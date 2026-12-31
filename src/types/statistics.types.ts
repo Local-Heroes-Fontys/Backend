@@ -1,4 +1,4 @@
-import type { ContactChannel, InterestStatus } from '../generated/prisma/enums';
+import type { InterestStatus } from '../generated/prisma/enums';
 import type { SportResponse } from './activities.types';
 
 // The statistics for administrators (docs/statistics.md). The metric ids in the comments (R1, D5,
@@ -95,9 +95,10 @@ export interface OverviewStatisticsResponse extends StatisticsMeta {
   newParentAccounts: CountResponse;
   /** R3: accounts that existed at the end of the period (deleted ones are gone), blocked now. */
   parentAccounts: { total: number; blockedNow: number };
-  /** C2: clicks on a club's phone number or email address. */
-  contactClicks: CountResponse;
-  /** "Toon interesse" sent to a club in the period (a record, not a click). */
+  /**
+   * C2: "Toon interesse" sent to a club in the period. The only way a parent reaches a club in the
+   * app (parents don't see a club's phone or email), and a record, so known from before recording.
+   */
   interests: CountResponse;
   /** F4: clicks on a fund's application link. */
   fundLinkClicks: CountResponse;
@@ -143,11 +144,10 @@ export interface DemandStatisticsResponse extends StatisticsMeta {
 // GET /api/admin/statistics/clubs and /clubs/:id
 // ---------------------------------------------------------------------------
 
-/** K1, K2, C2 and the interests, for a club or an activity. */
+/** K1, K2 and C2 (interests), for a club or an activity. */
 export interface ListingCounts {
   impressions: number | null;
   detailViews: number | null;
-  contactClicks: number | null;
   interests: number;
 }
 
@@ -160,9 +160,10 @@ export interface ListingTotals {
   detailViewsFromResults: CountResponse;
   /** C1: detailViewsFromResults / impressions, 0 to 1; null without impressions. */
   resultsToDetailsRate: number | null;
-  /** C2 */
-  contactClicks: CountResponse;
+  /** C2: "Toon interesse" sent to the club. */
   interests: CountResponse;
+  /** interests / detailViews, 0 to 1: the last step from shown to interest; null without views. */
+  detailsToInterestRate: number | null;
 }
 
 export interface ClubsStatisticsResponse extends StatisticsMeta {
@@ -173,8 +174,6 @@ export interface ClubsStatisticsResponse extends StatisticsMeta {
 
 export interface ClubStatisticsResponse extends StatisticsMeta, ListingTotals {
   club: ClubSummaryResponse;
-  /** C2 per contact detail. */
-  contactClicksByChannel: { channel: ContactChannel; clicks: number | null }[];
   /** The interests of the period by the status the club gave them (today's status). */
   interestsByStatus: { status: InterestStatus; interests: number }[];
   weeklyDetailViews: WeekCountResponse[];
@@ -237,10 +236,15 @@ export interface ClubReportResponse extends StatisticsMeta {
   club: { id: number; name: string };
   impressions: ReportCountResponse;
   detailViews: ReportCountResponse;
-  contactClicks: ReportCountResponse;
-  contactClicksByChannel: { channel: ContactChannel; clicks: ReportCountResponse }[];
   interests: ReportCountResponse;
   weeklyDetailViews: (Omit<WeekCountResponse, 'value'> & { value: ReportCountResponse })[];
+  /** The club's current activities. A part that the shown total would give away is hidden too. */
+  activities: {
+    activity: { id: number; name: string; live: boolean };
+    impressions: ReportCountResponse;
+    detailViews: ReportCountResponse;
+    interests: ReportCountResponse;
+  }[];
 }
 
 /** GET /api/admin/statistics/reports/demand */

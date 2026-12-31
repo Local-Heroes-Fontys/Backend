@@ -1,6 +1,6 @@
 import { prisma } from '../db/prisma';
 import { Prisma } from '../generated/prisma/client';
-import type { ContactChannel, InterestStatus, StatisticEventType } from '../generated/prisma/enums';
+import type { InterestStatus, StatisticEventType } from '../generated/prisma/enums';
 import type { DateRange } from '../types/statistics.types';
 import { visibleToParentsWhere } from './activities.repository';
 
@@ -22,7 +22,6 @@ export interface StatisticEventData {
   age?: number;
   resultCount?: number;
   byFavouriteSports?: boolean;
-  channel?: ContactChannel;
   fromResults?: boolean;
 }
 
@@ -55,7 +54,6 @@ export function findVisibleActivities(ids: number[]) {
 
 export interface EventFilter {
   clubId?: number;
-  channel?: ContactChannel;
   fromResults?: boolean;
   /** SEARCH: at least and at most this many results. */
   minResults?: number;
@@ -65,14 +63,13 @@ export interface EventFilter {
 function eventWhere(
   type: StatisticEventType,
   { from, to }: DateRange,
-  { clubId, channel, fromResults, minResults, maxResults }: EventFilter = {},
+  { clubId, fromResults, minResults, maxResults }: EventFilter = {},
 ): Prisma.StatisticEventWhereInput {
   // Prisma skips a filter whose value is undefined.
   return {
     type,
     occurredAt: { gte: from, lt: to },
     clubId,
-    channel,
     fromResults,
     resultCount:
       minResults === undefined && maxResults === undefined
@@ -118,15 +115,6 @@ export async function countEventsPerActivity(
     _count: { _all: true },
   });
   return toCounts(rows.map((row) => ({ key: row.activityId, count: row._count._all })));
-}
-
-export async function countContactClicksPerChannel(range: DateRange, clubId?: number) {
-  const rows = await prisma.statisticEvent.groupBy({
-    by: ['channel'],
-    where: eventWhere('CONTACT_CLICK', range, { clubId }),
-    _count: { _all: true },
-  });
-  return toCounts(rows.map((row) => ({ key: row.channel, count: row._count._all })));
 }
 
 export async function countFundLinkClicksPerFund(range: DateRange) {

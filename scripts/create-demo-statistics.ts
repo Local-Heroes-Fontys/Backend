@@ -96,10 +96,6 @@ async function main() {
           events.push({ type: 'LISTING_IMPRESSION', occurredAt: at(), ...fields });
           if (next() < 0.15) {
             events.push({ type: 'DETAIL_VIEW', occurredAt: at(), fromResults: true, ...fields });
-            if (next() < 0.15) {
-              const channel = next() < 0.55 ? 'PHONE' : 'EMAIL';
-              events.push({ type: 'CONTACT_CLICK', occurredAt: at(), channel, ...fields });
-            }
           }
         }
       }

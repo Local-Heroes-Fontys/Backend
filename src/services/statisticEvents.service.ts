@@ -72,10 +72,6 @@ async function toEvents(
           fromResults: input.fromResults,
         },
       ];
-    case 'CONTACT_CLICK':
-      return [
-        { ...(await activityFields(input.activityId)), type: input.type, channel: input.channel },
-      ];
     case 'FUND_LINK_CLICK': {
       if (!(await fundsRepository.findFundById(input.fundId))) {
         throw new AppError(404, 'Fund not found');

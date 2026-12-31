@@ -1,5 +1,5 @@
 import { AppError } from '../errors/AppError';
-import { ContactChannel, InterestStatus } from '../generated/prisma/enums';
+import { InterestStatus } from '../generated/prisma/enums';
 import type { StatisticEventType } from '../generated/prisma/enums';
 import * as fundsRepository from '../repositories/funds.repository';
 import * as sportsRepository from '../repositories/sports.repository';
@@ -159,7 +159,6 @@ export async function getOverview(query: StatisticsQuery): Promise<OverviewStati
     newParentAccounts,
     total,
     blockedNow,
-    contactClicks,
     interests,
     fundLinkClicks,
     liveActivities,
@@ -172,7 +171,6 @@ export async function getOverview(query: StatisticsQuery): Promise<OverviewStati
     recordCount(context, statisticsRepository.countParentsCreated),
     statisticsRepository.countParentsCreatedBefore(period.to),
     statisticsRepository.countBlockedParentsCreatedBefore(period.to),
-    eventCount(context, 'CONTACT_CLICK'),
     recordCount(context, (range) => statisticsRepository.countInterests(range)),
     eventCount(context, 'FUND_LINK_CLICK'),
     statisticsRepository.countLiveActivities(),
@@ -186,7 +184,6 @@ export async function getOverview(query: StatisticsQuery): Promise<OverviewStati
     weeklyVisits,
     newParentAccounts,
     parentAccounts: { total, blockedNow },
-    contactClicks,
     interests,
     fundLinkClicks,
     offerToday: { liveActivities, clubsWithLiveActivity },
@@ -297,23 +294,25 @@ async function topSearchesWithoutResults(
 // Clubs
 // ---------------------------------------------------------------------------
 
-/** K1, K2, C1, C2 and the interests, for all clubs or for one. */
+/**
+ * The way from being found to being contacted, for all clubs or for one: shown in the results
+ * (K1), page opened (K2, C1) and "Toon interesse" (C2). Parents reach a club only through an
+ * interest; they don't see its phone number or email address.
+ */
 async function listingTotals(context: Context, clubId?: number): Promise<ListingTotals> {
-  const [impressions, detailViews, detailViewsFromResults, contactClicks, interests] =
-    await Promise.all([
-      eventCount(context, 'LISTING_IMPRESSION', { clubId }),
-      eventCount(context, 'DETAIL_VIEW', { clubId }),
-      eventCount(context, 'DETAIL_VIEW', { clubId, fromResults: true }),
-      eventCount(context, 'CONTACT_CLICK', { clubId }),
-      recordCount(context, (range) => statisticsRepository.countInterests(range, clubId)),
-    ]);
+  const [impressions, detailViews, detailViewsFromResults, interests] = await Promise.all([
+    eventCount(context, 'LISTING_IMPRESSION', { clubId }),
+    eventCount(context, 'DETAIL_VIEW', { clubId }),
+    eventCount(context, 'DETAIL_VIEW', { clubId, fromResults: true }),
+    recordCount(context, (range) => statisticsRepository.countInterests(range, clubId)),
+  ]);
   return {
     impressions,
     detailViews,
     detailViewsFromResults,
     resultsToDetailsRate: rate(detailViewsFromResults.value, impressions.value),
-    contactClicks,
     interests,
+    detailsToInterestRate: rate(interests.value, detailViews.value),
   };
 }
 
@@ -327,12 +326,11 @@ export async function getClubs(query: StatisticsQuery): Promise<ClubsStatisticsR
   const context = await loadContext(query);
   const { period } = context;
   const collected = isCollected(context);
-  const [clubs, totals, impressions, detailViews, contactClicks, interests] = await Promise.all([
+  const [clubs, totals, impressions, detailViews, interests] = await Promise.all([
     statisticsRepository.findClubSummaries(),
     listingTotals(context),
     collected ? statisticsRepository.countEventsPerClub('LISTING_IMPRESSION', period) : null,
     collected ? statisticsRepository.countEventsPerClub('DETAIL_VIEW', period) : null,
-    collected ? statisticsRepository.countEventsPerClub('CONTACT_CLICK', period) : null,
     statisticsRepository.countInterestsPerClub(period),
   ]);
   const data = clubs
@@ -340,7 +338,6 @@ export async function getClubs(query: StatisticsQuery): Promise<ClubsStatisticsR
       club: toClubSummary(club),
       impressions: countIn(impressions, club.id),
       detailViews: countIn(detailViews, club.id),
-      contactClicks: countIn(contactClicks, club.id),
       interests: interests.get(club.id) ?? 0,
     }))
     // Most shown first; the list from the database is sorted by name already.
@@ -354,44 +351,27 @@ async function findClubOrThrow(id: number) {
   return club;
 }
 
-const CHANNELS = Object.values(ContactChannel);
-
 export async function getClub(id: number, query: StatisticsQuery): Promise<ClubStatisticsResponse> {
   const club = await findClubOrThrow(id);
   const context = await loadContext(query);
   const { period } = context;
   const collected = isCollected(context);
-  const [
-    totals,
-    perChannel,
-    perStatus,
-    weeklyDetailViews,
-    activities,
-    impressions,
-    detailViews,
-    contactClicks,
-    interests,
-  ] = await Promise.all([
-    listingTotals(context, id),
-    collected ? statisticsRepository.countContactClicksPerChannel(period, id) : null,
-    statisticsRepository.countInterestsPerStatus(period, id),
-    weeklyCount(context, 'DETAIL_VIEW', { clubId: id }),
-    statisticsRepository.findClubActivities(id),
-    collected
-      ? statisticsRepository.countEventsPerActivity('LISTING_IMPRESSION', period, id)
-      : null,
-    collected ? statisticsRepository.countEventsPerActivity('DETAIL_VIEW', period, id) : null,
-    collected ? statisticsRepository.countEventsPerActivity('CONTACT_CLICK', period, id) : null,
-    statisticsRepository.countInterestsPerActivity(period, id),
-  ]);
+  const [totals, perStatus, weeklyDetailViews, activities, impressions, detailViews, interests] =
+    await Promise.all([
+      listingTotals(context, id),
+      statisticsRepository.countInterestsPerStatus(period, id),
+      weeklyCount(context, 'DETAIL_VIEW', { clubId: id }),
+      statisticsRepository.findClubActivities(id),
+      collected
+        ? statisticsRepository.countEventsPerActivity('LISTING_IMPRESSION', period, id)
+        : null,
+      collected ? statisticsRepository.countEventsPerActivity('DETAIL_VIEW', period, id) : null,
+      statisticsRepository.countInterestsPerActivity(period, id),
+    ]);
   return {
     ...context.meta,
     club: toClubSummary(club),
     ...totals,
-    contactClicksByChannel: CHANNELS.map((channel) => ({
-      channel,
-      clicks: countIn(perChannel, channel),
-    })),
     interestsByStatus: Object.values(InterestStatus).map((status) => ({
       status,
       interests: perStatus.get(status) ?? 0,
@@ -401,7 +381,6 @@ export async function getClub(id: number, query: StatisticsQuery): Promise<ClubS
       activity,
       impressions: countIn(impressions, activity.id),
       detailViews: countIn(detailViews, activity.id),
-      contactClicks: countIn(contactClicks, activity.id),
       interests: interests.get(activity.id) ?? 0,
     })),
   };
@@ -511,29 +490,38 @@ export async function getClubReport(
   query: StatisticsQuery,
 ): Promise<ClubReportResponse> {
   const statistics = await getClub(id, query);
-  const contactClicks = hideSmall(statistics.contactClicks.value);
-  const channelValues = statistics.contactClicksByChannel.map((row) => row.clicks);
-  // Hiding the parts only matters while the total is shown.
-  const channels = contactClicks.hidden
-    ? channelValues.map(hideSmall)
-    : hideSmallParts(channelValues);
+  const impressions = hideSmall(statistics.impressions.value);
+  const detailViews = hideSmall(statistics.detailViews.value);
+  const interests = hideSmall(statistics.interests.value);
+  // The activities add up to the totals, so hiding a part only matters while the total is shown.
+  const perActivity = (
+    total: ReportCountResponse,
+    value: (row: ClubStatisticsResponse['activities'][number]) => number | null,
+  ) => {
+    const values = statistics.activities.map(value);
+    return total.hidden ? values.map(hideSmall) : hideSmallParts(values);
+  };
+  const activityImpressions = perActivity(impressions, (row) => row.impressions);
+  const activityDetailViews = perActivity(detailViews, (row) => row.detailViews);
+  const activityInterests = perActivity(interests, (row) => row.interests);
   return {
     period: statistics.period,
     collectedSince: statistics.collectedSince,
     collection: statistics.collection,
     generatedAt: statistics.generatedAt,
     club: { id: statistics.club.id, name: statistics.club.name },
-    impressions: hideSmall(statistics.impressions.value),
-    detailViews: hideSmall(statistics.detailViews.value),
-    contactClicks,
-    contactClicksByChannel: statistics.contactClicksByChannel.map((row, index) => ({
-      channel: row.channel,
-      clicks: channels[index] ?? hideSmall(row.clicks),
-    })),
-    interests: hideSmall(statistics.interests.value),
+    impressions,
+    detailViews,
+    interests,
     weeklyDetailViews: statistics.weeklyDetailViews.map((week) => ({
       ...week,
       value: hideSmall(week.value),
+    })),
+    activities: statistics.activities.map((row, index) => ({
+      activity: row.activity,
+      impressions: activityImpressions[index] ?? hideSmall(row.impressions),
+      detailViews: activityDetailViews[index] ?? hideSmall(row.detailViews),
+      interests: activityInterests[index] ?? hideSmall(row.interests),
     })),
   };
 }

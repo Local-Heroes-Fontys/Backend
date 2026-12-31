@@ -249,7 +249,6 @@ describe('GET /api/admin/statistics/overview', () => {
       collectedSince: null,
       collection: 'NONE',
       visits: { value: null, previous: null },
-      contactClicks: { value: null, previous: null },
       fundLinkClicks: { value: null, previous: null },
       attention: { searchesWithoutResults: null },
       // Accounts and interests are records with their own date: always known.
@@ -336,13 +335,8 @@ describe('GET /api/admin/statistics/overview', () => {
     expect(week('2026-11-30')).toEqual({ weekStart: '2026-11-30', value: 1, partial: true });
   });
 
-  it('shows accounts, contact, funding, the offer and what needs attention', async () => {
+  it('shows accounts, interests, funding, the offer and what needs attention', async () => {
     await insertEvents('VISIT', ['2026-09-01T10:00:00.000Z']);
-    await inNovember('CONTACT_CLICK', 3, {
-      activityId: liveActivity,
-      clubId: ownClub,
-      channel: 'PHONE',
-    });
     await inNovember('FUND_LINK_CLICK', 2, { fundId });
     await inNovember('SEARCH', 4, { age: 8, resultCount: 0, byFavouriteSports: false });
     await inNovember('SEARCH', 1, { age: 8, resultCount: 3, byFavouriteSports: false });
@@ -353,7 +347,6 @@ describe('GET /api/admin/statistics/overview', () => {
       newParentAccounts: { value: 1, previous: 1 },
       // The December account didn't exist yet; the October one is blocked today.
       parentAccounts: { total: 2, blockedNow: 1 },
-      contactClicks: { value: 3, previous: 0 },
       interests: { value: 1, previous: 1 },
       fundLinkClicks: { value: 2, previous: 0 },
       // The blocked club's activity and the pending one are not live.
@@ -441,7 +434,9 @@ describe('GET /api/admin/statistics/clubs and /clubs/:id', () => {
   beforeEach(async () => {
     await insertEvents('VISIT', ['2026-09-01T10:00:00.000Z']);
     const own = { activityId: liveActivity, clubId: ownClub, sportId: football };
-    await inNovember('LISTING_IMPRESSION', 4, own);
+    await inNovember('LISTING_IMPRESSION', 6, own);
+    // Shown before its change went back to review.
+    await inNovember('LISTING_IMPRESSION', 2, { ...own, activityId: pendingActivity });
     await inNovember('LISTING_IMPRESSION', 1, {
       activityId: otherClubActivity,
       clubId: otherClub,
@@ -449,8 +444,6 @@ describe('GET /api/admin/statistics/clubs and /clubs/:id', () => {
     });
     await inNovember('DETAIL_VIEW', 1, { ...own, fromResults: true });
     await inNovember('DETAIL_VIEW', 1, { ...own, fromResults: false });
-    await inNovember('CONTACT_CLICK', 6, { ...own, channel: 'PHONE' });
-    await inNovember('CONTACT_CLICK', 2, { ...own, channel: 'EMAIL' });
   });
 
   it('lists every club, most shown first, with the totals', async () => {
@@ -458,53 +451,46 @@ describe('GET /api/admin/statistics/clubs and /clubs/:id', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.totals).toEqual({
-      impressions: { value: 5, previous: 0 },
+      impressions: { value: 9, previous: 0 },
       detailViews: { value: 2, previous: 0 },
       detailViewsFromResults: { value: 1, previous: 0 },
-      resultsToDetailsRate: 0.2,
-      contactClicks: { value: 8, previous: 0 },
+      resultsToDetailsRate: 0.1111,
       interests: { value: 1, previous: 1 },
+      detailsToInterestRate: 0.5,
     });
     expect(res.body.data).toEqual([
       {
         club: { id: ownClub, name: 'Judoclub Woensel', blocked: false },
-        impressions: 4,
+        impressions: 8,
         detailViews: 2,
-        contactClicks: 8,
         interests: 1,
       },
       {
         club: { id: otherClub, name: 'Zwemclub De Dommel', blocked: false },
         impressions: 1,
         detailViews: 0,
-        contactClicks: 0,
         interests: 0,
       },
       {
         club: { id: blockedClub, name: 'Geblokkeerde club', blocked: true },
         impressions: 0,
         detailViews: 0,
-        contactClicks: 0,
         interests: 0,
       },
     ]);
   });
 
-  it("shows one club's numbers per channel, per activity and the interests by status", async () => {
+  it("shows one club's way from shown to interest, per activity and the interests by status", async () => {
     const res = await admin(`${BASE}/clubs/${ownClub}?month=2026-11`);
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       club: { id: ownClub, name: 'Judoclub Woensel', blocked: false },
-      impressions: { value: 4, previous: 0 },
+      impressions: { value: 8, previous: 0 },
       detailViews: { value: 2, previous: 0 },
-      resultsToDetailsRate: 0.25,
-      contactClicks: { value: 8, previous: 0 },
-      contactClicksByChannel: [
-        { channel: 'PHONE', clicks: 6 },
-        { channel: 'EMAIL', clicks: 2 },
-      ],
+      resultsToDetailsRate: 0.125,
       interests: { value: 1, previous: 0 },
+      detailsToInterestRate: 0.5,
       interestsByStatus: [
         { status: 'NEW', interests: 0 },
         { status: 'CONTACTED', interests: 0 },
@@ -514,16 +500,14 @@ describe('GET /api/admin/statistics/clubs and /clubs/:id', () => {
       activities: [
         {
           activity: { id: liveActivity, name: 'Voetbal O10', live: true },
-          impressions: 4,
+          impressions: 6,
           detailViews: 2,
-          contactClicks: 8,
           interests: 1,
         },
         {
           activity: { id: pendingActivity, name: 'Nieuwe training', live: false },
-          impressions: 0,
+          impressions: 2,
           detailViews: 0,
-          contactClicks: 0,
           interests: 0,
         },
       ],
@@ -535,22 +519,31 @@ describe('GET /api/admin/statistics/clubs and /clubs/:id', () => {
     });
   });
 
-  it('hides the numbers below 5 in the club report, also a channel that the total would give away', async () => {
+  it('hides the numbers below 5 in the club report, also an activity that the total would give away', async () => {
     const res = await admin(`${BASE}/reports/club/${ownClub}?month=2026-11`);
 
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       club: { id: ownClub, name: 'Judoclub Woensel' },
       period: { month: '2026-11' },
-      impressions: { value: null, hidden: true },
+      impressions: { value: 8, hidden: false },
       detailViews: { value: null, hidden: true },
-      contactClicks: { value: 8, hidden: false },
-      // 6 by phone would show that 2 came by email: both hidden.
-      contactClicksByChannel: [
-        { channel: 'PHONE', clicks: { value: null, hidden: true } },
-        { channel: 'EMAIL', clicks: { value: null, hidden: true } },
-      ],
       interests: { value: null, hidden: true },
+      activities: [
+        {
+          activity: { id: liveActivity, name: 'Voetbal O10', live: true },
+          // 6 of the 8 would show that the other activity was shown 2 times: both hidden.
+          impressions: { value: null, hidden: true },
+          detailViews: { value: null, hidden: true },
+          interests: { value: null, hidden: true },
+        },
+        {
+          activity: { id: pendingActivity, name: 'Nieuwe training', live: false },
+          impressions: { value: null, hidden: true },
+          detailViews: { value: 0, hidden: false },
+          interests: { value: 0, hidden: false },
+        },
+      ],
     });
     expect(res.body.weeklyDetailViews).toContainEqual({
       weekStart: '2026-11-09',
@@ -562,9 +555,8 @@ describe('GET /api/admin/statistics/clubs and /clubs/:id', () => {
       [
         'club',
         'collectedSince',
+        'activities',
         'collection',
-        'contactClicks',
-        'contactClicksByChannel',
         'detailViews',
         'generatedAt',
         'impressions',

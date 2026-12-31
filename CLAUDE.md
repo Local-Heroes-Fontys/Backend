@@ -85,9 +85,11 @@ Last updated: 31 Dec 2026. `dev` is the stable branch; feature branches are comp
     it since then), and every edit or decision sets `updatedAt`.
 - **In review (`Admin-Statistics`):**
   - The admin statistics dashboard from the business plan (Nov 2026): visits, searches (with and
-    without results), times shown/opened/contacted per club, funding page views and fund link
-    clicks, questionnaire completions, and today's offer, under `/api/admin/statistics`, plus a
-    club report and a demand report that hide numbers from 1 to 4. See `docs/statistics.md`.
+    without results), times shown, opened and "Toon interesse" per club, funding page views and
+    fund link clicks, questionnaire completions, and today's offer, under `/api/admin/statistics`,
+    plus a club report and a demand report that hide numbers from 1 to 4. See `docs/statistics.md`.
+  - No contact clicks: parents don't see a club's phone or email, so interests are the contact
+    (C2). `*_remove_contact_clicks` drops the first version's `CONTACT_CLICK` events and column.
   - `POST /api/statistics/events` (public) records what visitors and parents do in
     `statistic_events`, without any account, child or device. Nothing is recorded for clubs,
     administrators or robots. Not measured is `null`, never 0; months are Europe/Amsterdam.
