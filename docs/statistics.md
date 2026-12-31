@@ -3,7 +3,8 @@
 Administrators see how Local Heroes is used: visits, what families search for (and don't find),
 how often clubs are shown, opened and contacted, and whether families find the financial help. The
 business plan ("Local Heroes Admin Statistics Dashboard", Nov 2026) chose 13 metrics for the
-first version; this feature builds them. The metric ids (R1, D5, K1, ...) are the plan's.
+first version; this feature builds them. The metric ids (R1, D5, K1, ...) are the plan's; the
+Frontend keeps them in its code but never shows them, as users don't know them.
 
 | Id     | Metric                                          | Source              |
 | ------ | ----------------------------------------------- | ------------------- |
