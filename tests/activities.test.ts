@@ -480,7 +480,7 @@ describe('GET /api/activities?childId= (for one child)', () => {
 });
 
 describe('GET /api/activities/:id', () => {
-  it('returns the details with sport, club contact and costs', async () => {
+  it('returns the details with sport, club and costs, without the club contact', async () => {
     const created = await createApprovedActivityAs(ownToken);
 
     const res = await as(parentToken).get(`/api/activities/${created.id}`);
@@ -491,9 +491,6 @@ describe('GET /api/activities/:id', () => {
       id: expect.any(Number),
       name: 'OwnClub',
       address: 'Teststraat 1, Eindhoven',
-      contactName: 'Contact',
-      contactPhone: '040 123 4567',
-      contactEmail: 'info@ownclub.nl',
     });
   });
 

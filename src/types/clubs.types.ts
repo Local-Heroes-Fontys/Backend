@@ -38,6 +38,15 @@ export interface ClubResponse {
   blocked: boolean;
 }
 
+/**
+ * What everyone sees of a club (`/api/clubs`): no contact details. Parents reach a club only with
+ * "Toon interesse", so the club gets the request and can follow it up in the app.
+ */
+export type PublicClubResponse = Omit<
+  ClubResponse,
+  'contactName' | 'contactPhone' | 'contactEmail'
+>;
+
 export interface RepresentativeResponse {
   id: number;
   name: string;

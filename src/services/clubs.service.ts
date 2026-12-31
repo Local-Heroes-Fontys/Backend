@@ -8,6 +8,7 @@ import type { AuthenticatedAdministrator, AuthenticatedRepresentative } from '..
 import type {
   ClubResponse,
   CreateClubResponse,
+  PublicClubResponse,
   NewRepresentativeData,
   RepresentativeResponse,
 } from '../types/clubs.types';
@@ -75,24 +76,24 @@ export async function addRepresentative(
 }
 
 /** The public list: only APPROVED clubs. */
-export function listClubs(query: ListClubsQuery): Promise<PaginatedResponse<ClubResponse>> {
-  return findClubsPage({ ...query, approvalStatus: 'APPROVED' }, true);
+export function listClubs(query: ListClubsQuery): Promise<PaginatedResponse<PublicClubResponse>> {
+  return findClubsPage({ ...query, approvalStatus: 'APPROVED' }, true, toPublicClubResponse);
 }
 
 /** The public details. A club that is not approved or is blocked is a 404, as if it doesn't exist. */
-export async function getClub(id: number): Promise<ClubResponse> {
+export async function getClub(id: number): Promise<PublicClubResponse> {
   const club = await clubsRepository.findClubById(id);
   if (!club || club.approvalStatus !== 'APPROVED' || club.blockedAt) {
     throw new AppError(404, 'Club not found');
   }
-  return toClubResponse(club);
+  return toPublicClubResponse(club);
 }
 
 /** For administrators: clubs with any status, or only the given one (e.g. the PENDING queue). */
 export function listClubsForAdmin(
   query: AdminListClubsQuery,
 ): Promise<PaginatedResponse<ClubResponse>> {
-  return findClubsPage(query, false);
+  return findClubsPage(query, false, toClubResponse);
 }
 
 /**
@@ -149,10 +150,12 @@ export async function updateOwnClub(
   return toClubResponse(await clubsRepository.updateClub(representative.clubId, input));
 }
 
-async function findClubsPage(
+/** One page of clubs; `toResponse` decides how much of each club is sent (public or not). */
+async function findClubsPage<T>(
   { page, pageSize, approvalStatus }: AdminListClubsQuery,
   onlyNotBlocked: boolean,
-): Promise<PaginatedResponse<ClubResponse>> {
+  toResponse: (club: SportsClub) => T,
+): Promise<PaginatedResponse<T>> {
   const { clubs, total } = await clubsRepository.findClubs({
     approvalStatus,
     onlyNotBlocked,
@@ -160,7 +163,7 @@ async function findClubsPage(
     take: pageSize,
   });
   return {
-    data: clubs.map(toClubResponse),
+    data: clubs.map(toResponse),
     pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
   };
 }
@@ -203,5 +206,20 @@ function toRepresentativeResponse(rep: {
     name: rep.name,
     email: rep.email,
     mustChangePassword: rep.mustChangePassword,
+  };
+}
+
+/**
+ * The public view of a club: no contact details (see `PublicClubResponse`). The fields are listed
+ * one by one, so a field added to the club later is not public until someone adds it here.
+ */
+function toPublicClubResponse(club: SportsClub): PublicClubResponse {
+  return {
+    id: club.id,
+    name: club.name,
+    description: club.description,
+    address: club.address,
+    approvalStatus: club.approvalStatus,
+    blocked: club.blockedAt !== null,
   };
 }

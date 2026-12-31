@@ -312,6 +312,7 @@ describe('GET /api/clubs', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.map((c: { name: string }) => c.name)).toEqual(['Drie']);
     expect(res.body.data[0]).not.toHaveProperty('representatives');
+    expect(Object.keys(res.body.data[0])).not.toContain('contactPhone');
     expect(res.body.pagination).toEqual({ page: 2, pageSize: 2, total: 3, totalPages: 2 });
   });
 
@@ -330,13 +331,21 @@ describe('GET /api/clubs', () => {
 });
 
 describe('GET /api/clubs/:id', () => {
-  it('returns the club', async () => {
+  // Parents reach a club only with "Toon interesse", so the public never gets its contact details.
+  it('returns the club without its contact details', async () => {
     const { club } = await createClub();
 
     const res = await request(app).get(`/api/clubs/${club.id}`);
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(club);
+    expect(res.body).toEqual({
+      id: club.id,
+      name: 'VV Eindhoven Noord',
+      description: 'Voetbalvereniging voor de hele familie.',
+      address: 'Sportlaan 10, 5612 AB Eindhoven',
+      approvalStatus: 'APPROVED',
+      blocked: false,
+    });
   });
 
   it('returns 404 for a club that is not approved', async () => {

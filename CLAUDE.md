@@ -90,6 +90,8 @@ Last updated: 31 Dec 2026. `dev` is the stable branch; feature branches are comp
     plus a club report and a demand report that hide numbers from 1 to 4. See `docs/statistics.md`.
   - No contact clicks: parents don't see a club's phone or email, so interests are the contact
     (C2). `*_remove_contact_clicks` drops the first version's `CONTACT_CLICK` events and column.
+  - The public club routes and the club inside an activity no longer send the club's contact
+    details; only the club itself and administrators see them.
   - `POST /api/statistics/events` (public) records what visitors and parents do in
     `statistic_events`, without any account, child or device. Nothing is recorded for clubs,
     administrators or robots. Not measured is `null`, never 0; months are Europe/Amsterdam.

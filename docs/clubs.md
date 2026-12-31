@@ -19,7 +19,13 @@ SportsClub 1 ──── * ClubRepresentative
 
 **What is optional.** Only `name` and `address` are required. `description`, `contactName`,
 `contactPhone` and `contactEmail` may be `null`: a club may choose not to share them in the app, and
-the frontend then simply doesn't show them. `null` is the only way to say "not shared": the API turns
+the frontend then simply doesn't show them.
+
+**Contact details are never public.** Parents reach a club only with "Toon interesse"
+([interests.md](interests.md)), so the club gets the request in the app and the statistics can count
+it. The public `GET /api/clubs` and `GET /api/clubs/:id`, and the club inside an activity, leave out
+`contactName`, `contactPhone` and `contactEmail` (`PublicClubResponse`). Only the club itself
+(`/api/me/club`) and administrators see them. `null` is the only way to say "not shared": the API turns
 `""` and whitespace into `null`, and CHECK constraints refuse blank text in the database. The
 representative's `name`, `email` and password are always required, because they make up the account.
 

@@ -100,8 +100,8 @@ Errors always look like this:
 
 `details` is only there for validation errors (400).
 
-The club's `contactName`, `contactPhone` and `contactEmail` in an activity can be `null` when the
-club chose not to share them.
+The club in an activity has no contact details: parents reach a club only with "Toon interesse"
+(see [clubs.md](clubs.md)).
 
 ## Endpoints
 
@@ -204,10 +204,7 @@ Response `201`. This is also the shape of every activity in the other responses:
   "club": {
     "id": 1,
     "name": "Demo Sportclub Eindhoven",
-    "address": "Stratumsedijk 1, 5611 NA Eindhoven",
-    "contactName": "Demo Vertegenwoordiger",
-    "contactPhone": "040 123 4567",
-    "contactEmail": "info@demo-club.nl"
+    "address": "Stratumsedijk 1, 5611 NA Eindhoven"
   },
   "minAge": 5,
   "maxAge": 8,
