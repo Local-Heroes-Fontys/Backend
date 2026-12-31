@@ -10,7 +10,8 @@ A club edits its own details (`PUT /api/me/club`) **without review**: the change
 Administrators also manage the **sports** list and the **funds** (see
 [activities.md](activities.md#managing-sports-administrators) and [funds.md](funds.md)).
 Separately from reviewing, an administrator can **block** a parent or a whole club when needed (see
-[Blocking](#blocking)).
+[Blocking](#blocking)), and sees the usage **statistics** under `/api/admin/statistics` (see
+[statistics.md](statistics.md)).
 
 ## What parents see
 

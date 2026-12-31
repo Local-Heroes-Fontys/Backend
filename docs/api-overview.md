@@ -26,6 +26,7 @@ temporary password gets `403` everywhere except `/auth/me` and `/auth/password`.
 | GET    | `/clubs/:id`                                                        | public                      | 200       | [clubs](clubs.md)                                          |
 | GET    | `/funds`                                                            | public                      | 200       | [funds](funds.md)                                          |
 | GET    | `/funds/:id`                                                        | public                      | 200       | [funds](funds.md)                                          |
+| POST   | `/statistics/events` (records nothing for clubs and administrators) | public                      | 201       | [statistics](statistics.md)                                |
 | GET    | `/eligibility-questionnaire`                                        | parent                      | 200       | [parents](parents-and-children.md)                         |
 | POST   | `/eligibility-questionnaire`                                        | parent                      | 200       | [parents](parents-and-children.md)                         |
 | GET    | `/me/profile`                                                       | parent                      | 200       | [parents](parents-and-children.md)                         |
@@ -60,6 +61,14 @@ temporary password gets `403` everywhere except `/auth/me` and `/auth/password`.
 | POST   | `/admin/funds`                                                      | administrator               | 201       | [funds](funds.md)                                          |
 | PUT    | `/admin/funds/:id`                                                  | administrator               | 200       | [funds](funds.md)                                          |
 | DELETE | `/admin/funds/:id`                                                  | administrator               | 204       | [funds](funds.md)                                          |
+| GET    | `/admin/statistics/overview?month`                                  | administrator               | 200       | [statistics](statistics.md)                                |
+| GET    | `/admin/statistics/demand?month`                                    | administrator               | 200       | [statistics](statistics.md)                                |
+| GET    | `/admin/statistics/clubs?month`                                     | administrator               | 200       | [statistics](statistics.md)                                |
+| GET    | `/admin/statistics/clubs/:id?month`                                 | administrator               | 200       | [statistics](statistics.md)                                |
+| GET    | `/admin/statistics/funding?month`                                   | administrator               | 200       | [statistics](statistics.md)                                |
+| GET    | `/admin/statistics/offer` (today)                                   | administrator               | 200       | [statistics](statistics.md)                                |
+| GET    | `/admin/statistics/reports/club/:id?month` (hides 1-4)              | administrator               | 200       | [statistics](statistics.md)                                |
+| GET    | `/admin/statistics/reports/demand?month` (hides 1-4)                | administrator               | 200       | [statistics](statistics.md)                                |
 | POST   | `/admin/sports`                                                     | administrator               | 201       | [activities](activities.md#managing-sports-administrators) |
 | PUT    | `/admin/sports/:id`                                                 | administrator               | 200       | [activities](activities.md#managing-sports-administrators) |
 | DELETE | `/admin/sports/:id` (409 while activities use it)                   | administrator               | 204       | [activities](activities.md#managing-sports-administrators) |

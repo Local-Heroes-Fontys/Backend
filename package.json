@@ -25,6 +25,7 @@
     "db:studio": "prisma studio",
     "token:dev": "tsx scripts/create-dev-token.ts",
     "admin:create": "tsx scripts/create-admin.ts",
+    "statistics:demo": "tsx scripts/create-demo-statistics.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {

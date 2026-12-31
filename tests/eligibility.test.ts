@@ -12,7 +12,8 @@ import { as } from './helpers/api';
 // - every question answered "yes" means eligible; otherwise the "no" answers are listed
 // - every question must be answered with true/false (400)
 // - the result includes the funds with their application links
-// - nothing is stored: the answers say something about the family's income
+// - nothing is stored: the answers say something about the family's income; only the fact that
+//   the questionnaire was finished is counted for the statistics, without answers or parent
 //
 // The questions are placeholders, so these tests take them from ELIGIBILITY_QUESTIONS instead of
 // naming them, and keep passing when the real questions are filled in.
@@ -26,6 +27,7 @@ function answers(no: string[] = []) {
 }
 
 beforeEach(async () => {
+  await prisma.statisticEvent.deleteMany();
   await prisma.interest.deleteMany();
   await prisma.savedActivity.deleteMany();
   await prisma.childFavouriteSport.deleteMany();
@@ -100,5 +102,30 @@ describe('POST /api/eligibility-questionnaire', () => {
 
   it('returns 401 without a token', async () => {
     expect((await request(app).post(URL).send({ answers: answers() })).status).toBe(401);
+  });
+
+  it('counts the finished questionnaire for the statistics, without the answers or the parent', async () => {
+    await as(parentToken)
+      .post(URL)
+      .send({ answers: answers([ids[0]!]) });
+
+    const events = await prisma.statisticEvent.findMany();
+    expect(events).toEqual([
+      expect.objectContaining({
+        type: 'QUESTIONNAIRE_COMPLETED',
+        activityId: null,
+        clubId: null,
+        sportId: null,
+        fundId: null,
+        age: null,
+        resultCount: null,
+      }),
+    ]);
+  });
+
+  it('counts nothing when the answers are refused', async () => {
+    await as(parentToken).post(URL).send({ answers: {} });
+
+    expect(await prisma.statisticEvent.count()).toBe(0);
   });
 });

@@ -1,0 +1,943 @@
+{
+  "info": {
+    "name": "Local Heroes – Statistics",
+    "description": "Requests for the statistics (see docs/statistics.md): recording events (public) and the admin dashboard.\n\nBefore you start:\n1. `docker compose up -d`, `npm run db:deploy`, `npm run db:seed`, `npm run dev`\n2. Optional: `npm run statistics:demo` adds simulated events, so the dashboard has numbers (`npm run statistics:demo -- --remove` deletes them).\n3. Log in with `POST /api/auth/login` (`beheerder@localheroes.nl`, password `demo-wachtwoord`, see the auth collection) and paste the `token` into `adminToken`. Locally `npm run token:dev -- beheerder@localheroes.nl` works too.\n4. Set `month` to a month that has started (e.g. `2026-11`), and `activityId`, `fundId` and `clubId` to rows that exist (the seed's first ones are 1).\n\nEvents sent with an administrator token are not recorded, so the event requests are sent without a token (as a visitor).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000/api"
+    },
+    {
+      "key": "adminToken",
+      "value": "PASTE_OUTPUT_OF_npm_run_token:dev_HERE"
+    },
+    {
+      "key": "month",
+      "value": "2026-11"
+    },
+    {
+      "key": "activityId",
+      "value": "1"
+    },
+    {
+      "key": "fundId",
+      "value": "1"
+    },
+    {
+      "key": "clubId",
+      "value": "1"
+    },
+    {
+      "key": "sportId",
+      "value": "1"
+    }
+  ],
+  "item": [
+    {
+      "name": "Events – recording (public)",
+      "item": [
+        {
+          "name": "Record a visit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Says how many rows were stored', () => pm.expect(pm.response.json().recorded).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"VISIT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Record a search without results",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Says how many rows were stored', () => pm.expect(pm.response.json().recorded).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SEARCH\",\n  \"sportId\": {{sportId}},\n  \"age\": 8,\n  \"resultCount\": 0\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Record listing impressions",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Says how many rows were stored', () => pm.expect(pm.response.json().recorded).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"LISTING_IMPRESSION\",\n  \"activityIds\": [\n    {{activityId}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Record a detail view from the results",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Says how many rows were stored', () => pm.expect(pm.response.json().recorded).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"DETAIL_VIEW\",\n  \"activityId\": {{activityId}},\n  \"fromResults\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Record a contact click",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Says how many rows were stored', () => pm.expect(pm.response.json().recorded).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"CONTACT_CLICK\",\n  \"activityId\": {{activityId}},\n  \"channel\": \"PHONE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Record a funding page view",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Says how many rows were stored', () => pm.expect(pm.response.json().recorded).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"FUNDING_INFO_VIEW\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Record a fund link click",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Says how many rows were stored', () => pm.expect(pm.response.json().recorded).to.be.a('number'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"FUND_LINK_CLICK\",\n  \"fundId\": {{fundId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Not recorded for an administrator",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201', () => pm.response.to.have.status(201));",
+                  "pm.test('Nothing stored', () => pm.expect(pm.response.json().recorded).to.eql(0));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"VISIT\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Dashboard – administrator",
+      "item": [
+        {
+          "name": "Overview",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has the period and collection', () => { const b = pm.response.json(); pm.expect(b.period.month).to.be.a('string'); pm.expect(['FULL', 'PARTIAL', 'NONE']).to.include(b.collection); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/overview?month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "overview"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{month}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Demand",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has the period and collection', () => { const b = pm.response.json(); pm.expect(b.period.month).to.be.a('string'); pm.expect(['FULL', 'PARTIAL', 'NONE']).to.include(b.collection); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/demand?month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "demand"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{month}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Clubs",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has the period and collection', () => { const b = pm.response.json(); pm.expect(b.period.month).to.be.a('string'); pm.expect(['FULL', 'PARTIAL', 'NONE']).to.include(b.collection); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/clubs?month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "clubs"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{month}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "One club",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has the period and collection', () => { const b = pm.response.json(); pm.expect(b.period.month).to.be.a('string'); pm.expect(['FULL', 'PARTIAL', 'NONE']).to.include(b.collection); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/clubs/{{clubId}}?month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "clubs", "{{clubId}}"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{month}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Funding",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has the period and collection', () => { const b = pm.response.json(); pm.expect(b.period.month).to.be.a('string'); pm.expect(['FULL', 'PARTIAL', 'NONE']).to.include(b.collection); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/funding?month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "funding"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{month}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Offer (today)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/offer",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "offer"]
+            }
+          }
+        },
+        {
+          "name": "Club report (hides 1-4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has the period and collection', () => { const b = pm.response.json(); pm.expect(b.period.month).to.be.a('string'); pm.expect(['FULL', 'PARTIAL', 'NONE']).to.include(b.collection); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/reports/club/{{clubId}}?month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "reports", "club", "{{clubId}}"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{month}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Demand report (hides 1-4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Has the period and collection', () => { const b = pm.response.json(); pm.expect(b.period.month).to.be.a('string'); pm.expect(['FULL', 'PARTIAL', 'NONE']).to.include(b.collection); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/reports/demand?month={{month}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "reports", "demand"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "{{month}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Errors",
+      "item": [
+        {
+          "name": "Search without sport, age or child (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SEARCH\",\n  \"resultCount\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Search for a child without a parent token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"SEARCH\",\n  \"childId\": 1,\n  \"resultCount\": 3\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Contact click for an unknown activity (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/statistics/events",
+              "host": ["{{baseUrl}}"],
+              "path": ["statistics", "events"]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"CONTACT_CLICK\",\n  \"activityId\": 999999,\n  \"channel\": \"EMAIL\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Dashboard without a token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 401', () => pm.response.to.have.status(401));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/overview",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "overview"]
+            }
+          }
+        },
+        {
+          "name": "Invalid month (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/overview?month=november",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "overview"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "november"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Month that has not started (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 400', () => pm.response.to.have.status(400));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/overview?month=2099-01",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "overview"],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "2099-01"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unknown club (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Status is 404', () => pm.response.to.have.status(404));"]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{adminToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/admin/statistics/clubs/999999",
+              "host": ["{{baseUrl}}"],
+              "path": ["admin", "statistics", "clubs", "999999"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

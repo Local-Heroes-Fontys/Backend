@@ -12,6 +12,7 @@ import { profileRoutes } from './parents.routes';
 import { clubInterestRoutes, parentInterestRoutes } from './interests.routes';
 import { savedActivityRoutes } from './savedActivities.routes';
 import { sportRoutes } from './sports.routes';
+import { statisticEventRoutes } from './statistics.routes';
 
 export const apiRoutes = Router();
 
@@ -22,6 +23,8 @@ apiRoutes.use('/sports', sportRoutes);
 apiRoutes.use('/clubs', clubRoutes);
 apiRoutes.use('/activities', activityRoutes);
 apiRoutes.use('/funds', fundRoutes);
+// What visitors and parents do, counted without saying who (the admin statistics).
+apiRoutes.use('/statistics', statisticEventRoutes);
 
 // Logged-in parents only.
 apiRoutes.use('/eligibility-questionnaire', eligibilityRoutes);

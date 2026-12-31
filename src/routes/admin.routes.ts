@@ -2,6 +2,7 @@ import { Router } from 'express';
 
 import * as adminController from '../controllers/admin.controller';
 import { requireAdministrator } from '../middleware/requireAdministrator';
+import { adminStatisticsRoutes } from './statistics.routes';
 
 export const adminRoutes = Router();
 
@@ -37,3 +38,6 @@ adminRoutes.delete('/funds/:id', adminController.deleteFund);
 adminRoutes.post('/sports', adminController.createSport);
 adminRoutes.put('/sports/:id', adminController.updateSport);
 adminRoutes.delete('/sports/:id', adminController.deleteSport);
+
+// The statistics dashboard and its reports (docs/statistics.md). Behind requireAdministrator above.
+adminRoutes.use('/statistics', adminStatisticsRoutes);

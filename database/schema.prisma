@@ -42,6 +42,7 @@ model SportsClub {
   reviewedBy      Administrator?       @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
   representatives ClubRepresentative[]
   activities      Activity[]
+  statisticEvents StatisticEvent[]
 
   // Speeds up the public list (approved only) and the admin review queue.
   @@index([approvalStatus])
@@ -250,6 +251,7 @@ model Sport {
 
   activityVersions ActivityVersion[]
   favouriteOf      ChildFavouriteSport[]
+  statisticEvents  StatisticEvent[]
 
   @@map("sports")
 }
@@ -275,6 +277,7 @@ model Activity {
   versions        ActivityVersion[] @relation("ActivityVersions")
   savedBy         SavedActivity[]
   interests       Interest[]
+  statisticEvents StatisticEvent[]
 
   @@map("activities")
 }
@@ -393,6 +396,8 @@ model Fund {
   applicant       FundApplicant
   applicationLink String        @db.VarChar(255)
 
+  statisticEvents StatisticEvent[]
+
   @@map("funds")
 }
 
@@ -401,4 +406,66 @@ model Fund {
 enum FundApplicant {
   CONTACT_PERSON
   PARENT_DIGID
+}
+
+// ---------------------------------------------------------------------------
+// Statistics
+// ---------------------------------------------------------------------------
+
+// One recorded interaction for the administrators' statistics dashboard (business plan "Admin
+// Statistics Dashboard", Nov 2026). Privacy by design: an event never says WHO did it. There is no
+// account, no session or device id, no IP address and no free text, so events can't be linked to
+// each other or to a family. Each event only has the fields its type needs (see statistics.md).
+// The club and sport are filled in by the server from the activity, never taken from the browser.
+model StatisticEvent {
+  id                Int                @id @default(autoincrement())
+  type              StatisticEventType
+  occurredAt        DateTime           @default(now())
+  // SetNull everywhere: removing an activity, club, sport or fund keeps the counts in the totals.
+  // The club is stored next to the activity, so a club's totals survive a deleted activity.
+  activityId        Int?
+  clubId            Int?
+  sportId           Int?
+  fundId            Int?
+  // SEARCH: the age in the filter (also a child's age, never the child), the number of results,
+  // and whether a child's favourite sports chose the sports (which are then not recorded).
+  age               Int?               @db.UnsignedTinyInt
+  resultCount       Int?               @db.UnsignedInt
+  byFavouriteSports Boolean?
+  // CONTACT_CLICK: which contact detail was clicked.
+  channel           ContactChannel?
+  // DETAIL_VIEW: true when it was opened from the results list (the "results to details" rate).
+  fromResults       Boolean?
+
+  activity Activity?   @relation(fields: [activityId], references: [id], onDelete: SetNull)
+  club     SportsClub? @relation(fields: [clubId], references: [id], onDelete: SetNull)
+  sport    Sport?      @relation(fields: [sportId], references: [id], onDelete: SetNull)
+  fund     Fund?       @relation(fields: [fundId], references: [id], onDelete: SetNull)
+
+  // Every dashboard query counts one type in a date range, optionally for one club.
+  @@index([type, occurredAt])
+  @@index([clubId, type, occurredAt])
+  @@map("statistic_events")
+}
+
+enum StatisticEventType {
+  // A browsing session started (30 minutes without activity end one). Sessions, not people.
+  VISIT
+  // The activity list was loaded with a sport or age filter (one per filter set, not per page).
+  SEARCH
+  // An activity was shown in a loaded results page.
+  LISTING_IMPRESSION
+  DETAIL_VIEW
+  CONTACT_CLICK
+  // The page about financial help (the Jeugdfonds) was opened.
+  FUNDING_INFO_VIEW
+  // A fund's application link was clicked (it opens the fund's own website).
+  FUND_LINK_CLICK
+  // The Jeugdfonds questionnaire was finished. The answers and the result are never stored.
+  QUESTIONNAIRE_COMPLETED
+}
+
+enum ContactChannel {
+  PHONE
+  EMAIL
 }

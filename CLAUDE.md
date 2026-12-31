@@ -29,7 +29,7 @@ matters more than clever code.**
 
 ## Status
 
-Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compared against it.
+Last updated: 31 Dec 2026. `dev` is the stable branch; feature branches are compared against it.
 
 - **Done (on `dev`):**
   - Project setup: Express 5 + TypeScript, Prisma 7 + MySQL 8.4 in Docker, Zod, Vitest, ESLint,
@@ -83,6 +83,17 @@ Last updated: 3 Dec 2026. `dev` is the stable branch; feature branches are compa
     `docs/admin.md#rejecting-a-change-to-an-approved-activity`.
   - Reviewing an activity needs the `updatedAt` the administrator saw (`409` when the club changed
     it since then), and every edit or decision sets `updatedAt`.
+- **In review (`Admin-Statistics`):**
+  - The admin statistics dashboard from the business plan (Nov 2026): visits, searches (with and
+    without results), times shown/opened/contacted per club, funding page views and fund link
+    clicks, questionnaire completions, and today's offer, under `/api/admin/statistics`, plus a
+    club report and a demand report that hide numbers from 1 to 4. See `docs/statistics.md`.
+  - `POST /api/statistics/events` (public) records what visitors and parents do in
+    `statistic_events`, without any account, child or device. Nothing is recorded for clubs,
+    administrators or robots. Not measured is `null`, never 0; months are Europe/Amsterdam.
+  - `npm run statistics:demo` adds simulated events locally (`-- --remove` deletes them).
+  - Open: the upper age group, how long raw events are kept, rate limiting on the events endpoint,
+    the privacy statement and a review by a privacy adviser.
 - **Not built yet (known gaps):**
   - No rate limiting on the login endpoints; no logout/token revocation; no forgotten-password
     flow (needs email).
@@ -207,6 +218,7 @@ See `docs/contributing.md` for the review checklist.
 - `docs/interests.md` – parents showing interest in an activity, clubs following up
 - `docs/funds.md` – financial help (funds), managed by administrators
 - `docs/admin.md` – administrators, reviewing activities, blocking accounts
+- `docs/statistics.md` – the admin statistics: events, privacy rules, periods, reports
 - `docs/auth.md` – accounts, login, temporary passwords, who may do what
 - `docs/testing.md` – test setup, test types, what each feature must test, common problems
 - `docs/contributing.md` – branches, PRs, review checklist, mistakes we have seen in reviews

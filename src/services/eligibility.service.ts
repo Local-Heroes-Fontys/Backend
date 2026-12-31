@@ -1,12 +1,14 @@
 import type { EligibilityQuestion, EligibilityResult } from '../types/eligibility.types';
 import type { EligibilityAnswers } from '../validators/eligibility.validator';
 import { listFunds } from './funds.service';
+import { recordQuestionnaireCompleted } from './statisticEvents.service';
 
 // The Jeugdfonds Sport & Cultuur eligibility questionnaire (BPMN v3, process 1). It only gives a
 // first indication; Jeugdfonds decides on the application itself.
 //
 // Privacy: the answers say something about a family's income, so they are never stored or logged.
-// The result is worked out and sent back, and that's all.
+// The result is worked out and sent back. Only the fact that someone finished the questionnaire is
+// counted, for the administrators' statistics (F3), without the answers, the result or who it was.
 //
 // PLACEHOLDER: these questions and the rule "every answer must be yes" are an example until the
 // real Jeugdfonds criteria are known. Change them here (and the validator follows automatically).
@@ -39,6 +41,7 @@ export async function checkEligibility(answers: EligibilityAnswers): Promise<Eli
     ({ id }) => id,
   );
   const eligible = unmetQuestionIds.length === 0;
+  await recordQuestionnaireCompleted();
   return {
     eligible,
     unmetQuestionIds,

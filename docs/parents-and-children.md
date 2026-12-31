@@ -160,7 +160,7 @@ otherwise `400`):
 { "answers": { "livesInEindhoven": true, "childAgeInRange": true, "lowIncome": true } }
 ```
 
-Response `200` (nothing is created):
+Response `200` (nothing about the family is stored):
 
 ```json
 {
@@ -174,8 +174,10 @@ Response `200` (nothing is created):
 - **Eligible** when every answer is `true`; otherwise `unmetQuestionIds` lists the `false` ones and
   the message points to the other funds. `funds` is the fund list (see [funds.md](funds.md)), so the
   frontend can show how to apply.
-- **Nothing is stored or logged.** The answers say something about a family's income, and the BPMN
-  only needs the result on screen.
+- **The answers are never stored or logged.** They say something about a family's income, and the
+  BPMN only needs the result on screen. Only _that_ a questionnaire was completed is counted, as a
+  statistics event without answers, outcome or parent (metric F3, see
+  [statistics.md](statistics.md)); an invalid answer (`400`) is not counted.
 - **The questions are placeholders.** They live in `ELIGIBILITY_QUESTIONS` in
   `src/services/eligibility.service.ts`. Replace them with the real Jeugdfonds criteria there; the
   validator and the tests follow the list automatically. The result is only an indication:

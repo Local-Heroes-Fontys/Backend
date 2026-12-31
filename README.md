@@ -71,6 +71,7 @@ Check that it works by opening <http://localhost:3000/api/health>. You should se
 | `npm run db:studio`                      | Browse the database in your browser                                       |
 | `npm run token:dev -- <email>`           | Print a login token for any account without its password (dev only)       |
 | `npm run admin:create -- <email> <name>` | Create an administrator (password in `ADMIN_PASSWORD`), see docs/admin.md |
+| `npm run statistics:demo`                | Add simulated statistic events (dev only; `-- --remove` deletes them all) |
 
 `npm test` uses the separate `local_heroes_test` database, so MySQL must be running. Your
 development data is never touched by the tests.

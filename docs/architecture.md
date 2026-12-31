@@ -111,6 +111,7 @@ differs from it on purpose, the reason is in the table below or in the feature d
 | `saved_activities`       | Primary key `(childId, activityId)`, `savedAt`; cascade with the child **and** the activity    |
 | `interests`              | Parent + activity + optional child, `status`; unique per trio; cascade with all three          |
 | `funds`                  | Financial help: name (unique), description, applicant, `applicationLink`; admin-managed        |
+| `statistic_events`       | One row per visit, search, click...: no account, child or device; FKs `SetNull`; CHECKs        |
 | `account_emails`         | Every account's email as primary key + a link to its one account; cascade with the account     |
 
 **Activity versions** (BPMN v3; differs from the ERD, where the content is on `activities`, so a
@@ -151,6 +152,9 @@ links start with `http(s)://`) are hand-written in migrations because Prisma's s
 | Real test database instead of mocks for API tests    | What we need to prove (constraints, cascades, filters, races) happens in MySQL                    |
 | `PUT` to save an activity for a child                | Saving is idempotent: twice gives one row (201 first time, 200 after)                             |
 | Only activities are reviewed, not club details       | Stakeholder decision (Dec 2026): a club keeps its own details up to date without waiting          |
+| Statistics events name no person                     | Aggregates are all the dashboard needs (business plan); nothing to leak or to delete per family   |
+| "Not measured" is `null`, never 0                    | Events exist only since recording started; a 0 would claim that nobody did it                     |
+| Statistics months in Europe/Amsterdam, done in code  | The team reads Dutch dates; MySQL in Docker has no time zone tables                               |
 | Blocking is a `blockedAt` date, separate from review | Unblocking restores everything (nothing deleted); a whole club is blocked, not one representative |
 
 When you change a decision, update this table and say why.
